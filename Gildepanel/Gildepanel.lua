@@ -1007,9 +1007,9 @@ local SETTINGS = {
 		{ key = "guildCustom", label = "Gillet i egen färg", default = true, slash = { "BOLAGSVERKET", "gillefärg" }, under = "color",
 			tip = "Gillemedlemmar har den här färgen var de än är. Av: som gruppen. Klicka på rutan för att välja färg.",
 			swatch = { key = "guildColor", slash = { "BOLAGSVERKET", "välj gille" }, default = { r = 0.25, g = 1, b = 0.25 } } },
-		{ key = "icon", label = "Blixt vid gillemedlemmar", default = true, slash = { "BOLAGSVERKET", "gille" } },
+		{ key = "icon", label = "Stämpel vid gillemedlemmar", default = true, slash = { "BOLAGSVERKET", "gille" } },
 		{ key = "plates", label = "Namnskyltar över spelare", slash = { "BOLAGSVERKET", "namnskyltar" },
-			tip = "Visar vänliga spelares namn som namnskyltar, så att de också får färg, blixt och <Gille> under namnet. Den andra fraktionen blir röd. Inte i instanser." },
+			tip = "Visar vänliga spelares namn som namnskyltar, så att de också får färg, stämpel och <Gille> under namnet. Den andra fraktionen blir röd. Inte i instanser." },
 	} },
 	{ addon = "Statsheraldikern", tab = "guild", title = "Statsheraldikern", db = "StatsheraldikernDB", items = {
 		{ key = "off", label = "Stort fönster för gillets tabard", invert = true,
@@ -1493,7 +1493,7 @@ local function BuildShow()
 	show.edge:SetVertexColor(1, 0.75, 0.1)
 	show.edge:SetBlendMode("ADD")
 
-	-- The banner: a band, a turning star behind the bolt, the big words.
+	-- The banner: a band, a turning star behind the stamp, the big words.
 	local b = CreateFrame("Frame", nil, show)
 	b:SetSize(760, 150)
 	show.banner = b
@@ -1519,7 +1519,12 @@ local function BuildShow()
 	b.bolt = b:CreateTexture(nil, "OVERLAY")
 	b.bolt:SetSize(64, 64)
 	b.bolt:SetPoint("CENTER", b.star)
-	b.bolt:SetTexture(Loaded("Skatteverket") and "Interface\\AddOns\\Skatteverket\\Media\\Bolt" or "Interface\\Icons\\Spell_Nature_Lightning")
+	-- The guild's stamp from Bolagsverket (2.21.6); without it the old bolt.
+	if Loaded("Bolagsverket") then
+		b.bolt:SetTexture("Interface\\AddOns\\Bolagsverket\\Media\\Stamp")
+	else
+		b.bolt:SetTexture(Loaded("Skatteverket") and "Interface\\AddOns\\Skatteverket\\Media\\Bolt" or "Interface\\Icons\\Spell_Nature_Lightning")
+	end
 	b.title = b:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
 	if not pcall(b.title.SetFont, b.title, FONT, 44, "THICKOUTLINE") then b.title:SetFontObject("GameFontNormalHuge") end
 	b.title:SetPoint("CENTER", b.band, "CENTER", 0, 16)

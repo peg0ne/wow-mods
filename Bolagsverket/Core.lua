@@ -1,6 +1,6 @@
 -- Bolagsverket: the register of who belongs to which company. Colors the
--- names on the party (and raid) frames by class and puts a small lightning
--- bolt next to the names of guildmates. Instead of the class colors, every
+-- names on the party (and raid) frames by class and puts the guild's stamp
+-- (a red seal with a crown, Media/Stamp; 0.6) next to the names of guildmates. Instead of the class colors, every
 -- party name can take one color you pick (/bv egen, /bv välj), and
 -- guildmates one of their own, on the party frames and nameplates alike
 -- (/bv gillefärg, /bv välj gille; 0.4).
@@ -11,7 +11,7 @@
 --
 -- /bv namnskyltar (0.3, off by default) puts friendly players' nameplates in
 -- their place: names only, no friendly NPCs. Those are frames, so guildmates
--- get their color and the bolt there too, your group the party color, others
+-- get their color and the stamp there too, your group the party color, others
 -- keep the game's own color, and
 -- everyone in a guild "<Guild>" under the name. The game's settings it changes
 -- are saved and put back when it is turned off, and only changed out of
@@ -56,11 +56,9 @@ local function Known(v)
 	return v
 end
 
+-- The guild's stamp (offentlig sekt); until 0.6 a lightning bolt.
 local function IconTexture()
-	if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Skatteverket") then
-		return "Interface\\AddOns\\Skatteverket\\Media\\Bolt", false
-	end
-	return "Interface\\Icons\\Spell_Nature_Lightning", true
+	return "Interface\\AddOns\\Bolagsverket\\Media\\Stamp", false
 end
 
 -- The group unit a frame shows, or nil for anything else (nameplates,
@@ -241,7 +239,7 @@ local function SetColor(fs, r, g, b, a)
 	applying = false
 end
 
--- Puts the bolt just after the text, wherever the text is justified.
+-- Puts the stamp just after the text, wherever the text is justified.
 local function PlaceIcon(t, fs)
 	local icon = t.icon
 	local _, size = fs:GetFont()
@@ -293,7 +291,7 @@ local function Apply(fs)
 	local exists = unit and UnitExists(unit)
 	local base = t.base
 	-- Another player's pet takes its owner's styling: its color, and the
-	-- bolt for a guildmate's pet. Its owner's unit stands in for it below;
+	-- stamp for a guildmate's pet. Its owner's unit stands in for it below;
 	-- ownerName when there is none. Your own pet keeps the game's look.
 	local who, ownerName, pet = unit, nil, false
 	if exists and plate and IsPet(unit) then
@@ -413,7 +411,7 @@ end
 -- The game reuses nameplate frames (0.5.1): one that showed a player may
 -- next show an NPC or an object (the plate over what the Interact key would
 -- use), which Blizzard may not give a new name. So a frame we styled before
--- is always gone over again, which takes our guild line and bolt off it.
+-- is always gone over again, which takes our guild line and stamp off it.
 local function PlateAdded(unit)
 	local uf = PlateFrame(unit)
 	if not uf then return end
@@ -557,7 +555,7 @@ local function Status()
 	local kind = db.custom and ("|c" .. Hex(db.partyColor) .. "egen färg|r") or "klassfärg"
 	local guild = db.guildCustom and ("|c" .. Hex(db.guildColor) .. "egen färg|r") or "som andra"
 	local title = db.guildTitle == nil and "finns inte i klienten" or (db.guildTitle and "på" or "av")
-	Print(string.format("färg på namnen: %s (%s, gillemedlemmar %s), blixt vid gillemedlemmar: %s, gillets namn över huvudet: %s, namnskyltar: %s%s.",
+	Print(string.format("färg på namnen: %s (%s, gillemedlemmar %s), stämpel vid gillemedlemmar: %s, gillets namn över huvudet: %s, namnskyltar: %s%s.",
 		db.color and "på" or "av", kind, guild, db.icon and "på" or "av", title, db.plates and "på" or "av",
 		platesWaiting and " (efter striden)" or ""))
 end
@@ -602,7 +600,7 @@ SlashCmdList.BOLAGSVERKET = function(msg)
 	msg = strtrim(msg or ""):lower()
 	if msg == "färg" or msg == "farg" then
 		db.color = not db.color
-	elseif msg == "gille" or msg == "blixt" then
+	elseif msg == "gille" or msg == "stämpel" or msg == "blixt" then
 		db.icon = not db.icon
 	elseif msg == "egen" then
 		db.custom = not db.custom
@@ -625,7 +623,7 @@ SlashCmdList.BOLAGSVERKET = function(msg)
 		db.plates = not db.plates
 		ApplyPlateSettings()
 	elseif msg ~= "" then
-		Print("/bv visar inställningarna, /bv färg slår på eller av färgen på namnen, /bv egen växlar mellan klassfärg och din egen färg, /bv välj väljer din egen färg, /bv gillefärg slår på eller av en egen färg för gillemedlemmar, /bv välj gille väljer den, /bv gille slår på eller av blixten vid gillemedlemmar, /bv gillenamn slår på eller av gillets namn under namnen över huvudet, /bv namnskyltar visar andra spelares namn som namnskyltar med färg, blixt och gille (utanför instanser).")
+		Print("/bv visar inställningarna, /bv färg slår på eller av färgen på namnen, /bv egen växlar mellan klassfärg och din egen färg, /bv välj väljer din egen färg, /bv gillefärg slår på eller av en egen färg för gillemedlemmar, /bv välj gille väljer den, /bv gille slår på eller av stämpeln vid gillemedlemmar, /bv gillenamn slår på eller av gillets namn under namnen över huvudet, /bv namnskyltar visar andra spelares namn som namnskyltar med färg, stämpel och gille (utanför instanser).")
 		return
 	end
 	ApplyAll()
