@@ -24,7 +24,8 @@
 --                           (0.2; 0.1.x clients ignore these)
 --   G|map,x,y,t,name|...   these nodes were gathered (or seen empty) at t
 --                           (0.2): the marker leaves them out for a while;
---                           sent and heard only with db.guildGone
+--                           sent and heard only with db.marker and
+--                           db.guildGone (0.2.1: not with the marker off)
 --   S;since                 send me the nodes you found after `since`
 -- An S is answered in guild chat with the answerer's own finds only, so
 -- nobody sends what someone else found.
@@ -325,7 +326,7 @@ local function Share(map, node)
 end
 
 ShareGone = function(map, n)
-	if not send or not db.share or not db.guildGone or not ns.InOurGuild() then return end
+	if not send or not db.share or not db.marker or not db.guildGone or not ns.InOurGuild() then return end
 	send(string.format("G|%d,%d,%d,%d,%s", map, math.floor(n.x * 10000), math.floor(n.y * 10000), n.gone, n.name), "GUILD")
 end
 
@@ -380,7 +381,7 @@ local function OnAddonMessage(prefix, msg, channel, sender)
 		end
 		if added > 0 and ns.RefreshPins then ns.RefreshPins() end
 	elseif kind == "G" then
-		if not db.guildGone then return end
+		if not db.marker or not db.guildGone then return end
 		for e in msg:gmatch("|([^|]+)") do
 			local map, x, y, t, name = e:match("^(%d+),(%d+),(%d+),(%d+),(.+)$")
 			map, x, y, t = tonumber(map), tonumber(x), tonumber(y), tonumber(t)
