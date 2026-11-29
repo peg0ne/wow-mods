@@ -259,4 +259,7 @@ function ns.Test()
 	local name, guid = ns.Plain(UnitName("softinteract")), ns.Plain(UnitGUID("softinteract"))
 	ns.Print("framför dig: " .. tostring(name) .. " (" .. tostring(guid) .. "), skylt: " .. (FindPlate() and "ja" or "nej")
 		.. ", örtkunskap " .. tostring(ns.Skill(ns.HERB)) .. ", gruvbrytning " .. tostring(ns.Skill(ns.ORE)))
+	local z = ns.MyHeight()
+	ns.Print(z and string.format("din höjd: %.1f yards (sparas med noderna)", z)
+		or "spelet ger ingen höjd här.")
 end

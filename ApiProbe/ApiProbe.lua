@@ -47,6 +47,13 @@ local NAMES = {
 	"C_QuestLog.SetSelectedQuest", "QuestLogPushQuest", "C_GossipInfo.GetAvailableQuests", "C_GossipInfo.SelectOption",
 	"GetQuestReward", "AcceptQuest", "CompleteQuest", "GetNumQuestChoices", "GetQuestItemLink",
 	"COMBATLOG_XPGAIN_FIRSTPERSON", "SOUNDKIT.UI_BNET_TOAST", "SendChatMessage", "RequestTimePlayed",
+	-- round 4: anything that knows where the world is on the screen (Lantmäteriet's markers)
+	"C_Navigation", "C_Navigation.GetFrame", "C_Navigation.GetDistance", "C_Navigation.WasClampedToScreen",
+	"C_Navigation.GetTargetState", "C_Map.SetUserWaypoint", "C_Map.ClearUserWaypoint", "C_Map.HasUserWaypoint",
+	"C_Map.GetUserWaypoint", "C_SuperTrack.SetSuperTrackedUserWaypoint", "C_SuperTrack.IsSuperTrackingUserWaypoint",
+	"UiMapPoint", "UiMapPoint.CreateFromCoordinates", "SuperTrackedFrame", "UnitPosition", "GetCameraZoom",
+	"GetCameraPosition", "GetCameraFacing", "GetCameraPitch", "C_Camera", "WorldToScreen", "C_WorldToScreen",
+	"IsMouseButtonDown", "GetPlayerFacing", "C_Minimap", "C_Minimap.GetTrackingInfo", "C_NamePlate.GetNamePlateForUnit",
 }
 
 -- Events that may or may not exist on this client.

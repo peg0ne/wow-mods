@@ -237,6 +237,343 @@ local function RefreshMinimap()
 end
 
 ---------------------------------------------------------------------------
+-- The marker in the world. An addon can't place anything in the world,
+-- but the game's own waypoint can: C_Navigation.GetFrame() is a frame the
+-- game keeps where the waypoint is on the screen, on the ground at its
+-- real height (/lm nav showed it working on Forever). With /lm markör the
+-- nearest node you can gather gets the waypoint, and a marker of ours with
+-- its name and distance sits on that frame. One node at a time; the
+-- waypoint also shows on the maps like any other.
+--
+-- It is on only while you aren't tracking anything else: while you
+-- super-track a quest, or have a waypoint of your own, ours stays away.
+-- Ours is remembered in db.navOurs, so a /reload doesn't take it for
+-- yours.
+--
+-- Whether a node is up can't be read from the game (not even the
+-- tracker's minimap dots), so this goes by what the soft target sees: a
+-- known spot you face within its reach (SoftTargetInteractRange, /lm
+-- räckvidd) is up when the soft target names it, and empty when it finds
+-- nothing there. A node is passed over for a while (ns.GONE_SECONDS)
+-- after it is gathered, by you or (db.guildGone) the guild, or found
+-- empty (db.skipEmpty).
+--
+-- Off until you turn it on (db.marker), as it takes the game's waypoint.
+
+local MARK_YARDS = 400   -- the nearest node within this gets the waypoint
+local MARK_NEAR = 6      -- closer than this the glow takes over
+local EMPTY_SIDE = 4     -- yards a saved spot may lie off your line of sight (it is where you stood)
+local EMPTY_ANGLE = math.rad(40)  -- and never wider than this
+local EMPTY_CHECKS = 3   -- half-second checks in a row
+
+local emptyChecks = setmetatable({}, { __mode = "k" })
+local target         -- the node our waypoint is on
+local mark
+
+-- How far the soft target reaches, or nil while it can't be trusted to
+-- see a node: off, or for a gamepad only (1; 2 and 3 are mouse and
+-- keyboard), or while mounted, fighting or dead, when it may see nothing.
+local function SoftReach()
+	if IsMounted and IsMounted() then return end
+	if UnitAffectingCombat("player") or UnitIsDeadOrGhost("player") then return end
+	local get = C_CVar and C_CVar.GetCVar or GetCVar
+	local ok, v = pcall(get, "SoftTargetInteract")
+	if not ok or (tonumber(v) or 0) < 2 then return end
+	local ok2, r = pcall(get, "SoftTargetInteractRange")
+	return math.min(tonumber(ok2 and r) or 15, 40)
+end
+
+-- A known spot within the soft target's reach: up (the soft target names
+-- it) or, when you face it and the soft target finds nothing, empty.
+local function CheckReach(map, node, east, north, d, reach)
+	local facing = GetPlayerFacing and GetPlayerFacing()
+	if not facing then return end
+	local ahead = -east * math.sin(facing) + north * math.cos(facing)
+	local angle = d > 1 and math.acos(math.max(-1, math.min(1, ahead / d))) or 0
+	local allowed = math.min(EMPTY_ANGLE, math.max(math.rad(12), math.asin(math.min(1, EMPTY_SIDE / math.max(d, 1)))))
+	local soft = ns.Plain(UnitName("softinteract"))
+	if soft == node.name then
+		if angle <= EMPTY_ANGLE then
+			emptyChecks[node] = nil
+			ns.MarkSeen(node)
+		end
+		return
+	end
+	-- Something else in front (it may stand before the node): no telling.
+	if soft or d > reach - 2 then emptyChecks[node] = nil return end
+	if angle > allowed then emptyChecks[node] = nil return end
+	emptyChecks[node] = (emptyChecks[node] or 0) + 1
+	if emptyChecks[node] >= EMPTY_CHECKS then
+		emptyChecks[node] = nil
+		ns.MarkGone(map, node)
+	end
+end
+
+local function Available()
+	return C_Navigation and C_Navigation.GetFrame and C_Map.SetUserWaypoint and C_Map.HasUserWaypoint
+		and C_Map.GetUserWaypoint and UiMapPoint and C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint
+end
+
+-- Whether the waypoint now set is the player's own (not ours).
+local function TheirsSet()
+	local ok, has = pcall(C_Map.HasUserWaypoint)
+	if not ok or not has then return false end
+	local o = ns.db.navOurs
+	if not o then return true end
+	local ok2, p = pcall(C_Map.GetUserWaypoint)
+	if not ok2 or not p or p.uiMapID ~= o.map or not p.position then return true end
+	return math.abs(p.position.x - o.x) > 0.0005 or math.abs(p.position.y - o.y) > 0.0005
+end
+
+local function HideMark()
+	if mark then mark:Hide() end
+end
+
+local function OursTracked()
+	local ok, on = pcall(C_SuperTrack.IsSuperTrackingUserWaypoint)
+	return ok and on
+end
+
+-- Whether anything (a quest, a waypoint, ...) is super-tracked.
+local function TrackingAnything()
+	if C_SuperTrack.IsSuperTrackingAnything then
+		local ok, on = pcall(C_SuperTrack.IsSuperTrackingAnything)
+		if ok then return on end
+	end
+	local q = C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID()
+	return type(q) == "number" and q ~= 0
+end
+
+-- Takes our waypoint away (unless the player has put their own there).
+local function Release()
+	local db = ns.db
+	if not db.navOurs then return end
+	if not TheirsSet() then pcall(C_Map.ClearUserWaypoint) end
+	db.navOurs, target = nil, nil
+	HideMark()
+end
+
+local function Aim(map, node)
+	local db = ns.db
+	local o = db.navOurs
+	local okHas, has = pcall(C_Map.HasUserWaypoint)
+	if o and o.map == map and o.x == node.x and o.y == node.y and okHas and has then
+		target = node
+		return
+	end
+	local ok = pcall(function()
+		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, node.x, node.y))
+		C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+	end)
+	if ok then
+		db.navOurs = { map = map, x = node.x, y = node.y }
+		target = node
+	end
+end
+
+-- Every half second: checks the nodes right by you, and moves the
+-- waypoint to the nearest node worth going to.
+local function Pick()
+	local db = ns.db
+	local map, x, y = ns.MyPosition()
+	local list = map and ns.Nodes(map)
+	local w, h
+	if map then w, h = ns.MapYards(map) end
+	if not list or not w then Release() return end
+	if TheirsSet() then
+		-- The player set a waypoint of their own: it is theirs now.
+		db.navOurs, target = nil, nil
+		HideMark()
+		return
+	end
+	if db.navOurs and not OursTracked() then
+		-- The player tracked something else: ours goes.
+		pcall(C_Map.ClearUserWaypoint)
+		db.navOurs, target = nil, nil
+	end
+	if not db.navOurs and TrackingAnything() then HideMark() return end
+	local best, bestD
+	local reach = db.skipEmpty and SoftReach()
+	for _, node in ipairs(list) do
+		local kind, need = ns.NodeInfo(node.name)
+		if kind and ns.ShowKind(kind) and ns.CanGather(ns.Status(kind, need)) then
+			local east, north = (node.x - x) * w, (y - node.y) * h
+			local d = math.sqrt(east * east + north * north)
+			if reach and d <= reach then CheckReach(map, node, east, north, d, reach) end
+			if d <= MARK_YARDS and not ns.IsGone(node) and (not bestD or d < bestD) then best, bestD = node, d end
+		end
+	end
+	if best then Aim(map, best) else Release() end
+end
+
+local function Mark()
+	if mark then return mark end
+	mark = CreateFrame("Frame", nil, UIParent)
+	mark:SetFrameStrata("BACKGROUND")
+	mark:SetSize(28, 28)
+	mark:EnableMouse(false)
+	mark.glow = mark:CreateTexture(nil, "BACKGROUND")
+	mark.glow:SetTexture("Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64")
+	mark.glow:SetBlendMode("ADD")
+	mark.glow:SetPoint("CENTER")
+	mark.glow:SetSize(52, 52)
+	mark.icon = mark:CreateTexture(nil, "ARTWORK")
+	mark.icon:SetAllPoints()
+	mark.text = mark:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	mark.text:SetPoint("BOTTOM", mark, "TOP", 0, 2)
+	return mark
+end
+
+-- Ten times a second: our marker on the game's waypoint frame.
+local function Draw()
+	local frame = target and OursTracked() and C_Navigation.GetFrame()
+	local ok, dist = pcall(C_Navigation.GetDistance)
+	dist = ok and tonumber(dist)
+	if not frame or not frame.GetCenter or not frame:GetCenter() or (dist and dist < MARK_NEAR) then HideMark() return end
+	local m = Mark()
+	local kind = ns.NodeInfo(target.name)
+	local r, g, b = unpack(ns.KIND_COLOR[kind] or { 1, 1, 1 })
+	m.icon:SetTexture(ns.ICON[kind])
+	m.glow:SetVertexColor(r, g, b)
+	m.text:SetText(dist and string.format("%s %d yd", target.name, math.floor(dist + 0.5)) or target.name)
+	m.text:SetTextColor(r, g, b)
+	local _, clamped = pcall(C_Navigation.WasClampedToScreen)
+	m:SetAlpha(clamped == true and 0.5 or 1)
+	if m.on ~= frame then
+		m:ClearAllPoints()
+		m:SetPoint("BOTTOM", frame, "TOP", 0, 6)
+		m.on = frame
+	end
+	m:Show()
+end
+
+local markTicker = CreateFrame("Frame")
+local pickSince, drawSince = 1, 1
+markTicker:SetScript("OnUpdate", function(_, dt)
+	local db = ns.db
+	if not db then return end
+	if ns.navTesting then return end  -- /lm nav has the waypoint for now
+	if not db.marker or not Available() then
+		if db.navOurs then Release() else HideMark() end
+		return
+	end
+	pickSince, drawSince = pickSince + dt, drawSince + dt
+	if pickSince > 0.5 then
+		pickSince = 0
+		Pick()
+	end
+	if drawSince > 0.1 then
+		drawSince = 0
+		Draw()
+	end
+end)
+
+function ns.SetMarker()
+	local db = ns.db
+	if not Available() then
+		ns.Print("spelet har ingen vägpunkt att sätta markören med här.")
+		return
+	end
+	db.marker = not db.marker
+	if db.marker then
+		ns.Print("den närmaste noden du kan plocka (inom " .. MARK_YARDS .. " yards) får spelets vägpunkt och en markör i världen. "
+			.. "Sätter du en egen vägpunkt får den vara i fred.")
+	else
+		ns.Print("ingen markör i världen; vägpunkten är borta.")
+	end
+end
+
+---------------------------------------------------------------------------
+-- /lm nav: does the game's own waypoint (C_Navigation) work on this
+-- client? Puts a waypoint on the nearest known node for 20 seconds and
+-- prints where the game draws it on the screen, then puts yours back.
+-- The lines are saved (LantmaterietDB.navLog) to read after /reload;
+-- chat only says when it starts and ends.
+
+local function NavLog(text, quiet)
+	if not quiet then ns.Print(text) end
+	table.insert(ns.db.navLog, date("%H:%M:%S ") .. text)
+end
+
+function ns.NavTest()
+	ns.db.navLog = {}
+	local W, H = UIParent:GetSize()
+	table.insert(ns.db.navLog, string.format("skärm %dx%d, zoom %s", W, H, tostring(select(2, pcall(GetCameraZoom)))))
+	if not (C_Navigation and C_Navigation.GetFrame and C_Map.SetUserWaypoint and UiMapPoint) then
+		NavLog("spelet har inga vägpunkter här.")
+		return
+	end
+	local map, x, y = ns.MyPosition()
+	local list = map and ns.Nodes(map)
+	local best, bestD
+	for _, node in ipairs(list or {}) do
+		local d = ns.Yards(map, x, y, node.x, node.y)
+		if d and (not bestD or d < bestD) then best, bestD = node, d end
+	end
+	if not best then
+		NavLog("ingen känd nod på den här kartan.")
+		return
+	end
+	local okOld, old = pcall(C_Map.GetUserWaypoint)
+	local wasTracking = C_SuperTrack.IsSuperTrackingUserWaypoint and C_SuperTrack.IsSuperTrackingUserWaypoint()
+	local ok, err = pcall(function()
+		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, best.x, best.y))
+		C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+	end)
+	if not ok then
+		NavLog("vägpunkten gick inte att sätta: " .. tostring(err))
+		return
+	end
+	NavLog(string.format("vägpunkt på %s, %d yards bort. Titta mot den, vrid på kameran och gå mot den.", best.name, bestD))
+	-- What the game's names for the states are, and its own pin's setting.
+	local states = {}
+	for k, v in pairs(Enum and Enum.NavigationState or {}) do table.insert(states, k .. "=" .. tostring(v)) end
+	local get = C_CVar and C_CVar.GetCVar or GetCVar
+	local okNav, showNav = pcall(get, "showInGameNavigation")
+	table.insert(ns.db.navLog, "lägen: " .. table.concat(states, ", ") .. "; showInGameNavigation=" .. tostring(okNav and showNav))
+	ns.navTesting = true
+	local left = 20
+	local ticker
+	ticker = C_Timer.NewTicker(1, function()
+		left = left - 1
+		local frame = C_Navigation.GetFrame()
+		local cx, cy
+		if frame and frame.GetCenter then cx, cy = frame:GetCenter() end
+		local _, dist = pcall(C_Navigation.GetDistance)
+		local _, clamped = pcall(C_Navigation.WasClampedToScreen)
+		local _, state = pcall(C_Navigation.GetTargetState)
+		local z = ns.MyHeight()
+		local facing = GetPlayerFacing and GetPlayerFacing()
+		local okValid, valid = pcall(C_Navigation.HasValidScreenPosition)
+		local pin = SuperTrackedFrame
+		local pinText = "ingen"
+		if pin then
+			local px, py = pin:GetCenter()
+			pinText = string.format("%s alfa %.2f vid %s,%s", pin:IsVisible() and "syns" or "dold", pin:GetEffectiveAlpha() or 0,
+				px and math.floor(px) or "-", py and math.floor(py) or "-")
+		end
+		NavLog(string.format("vänd %s, ram %s, mitt %s,%s, avstånd %s, vid kanten %s, läge %s, giltig %s, spelets nål %s, din höjd %s",
+			facing and string.format("%.2f", facing) or "-",
+			frame and "ja" or "nej", cx and math.floor(cx) or "-", cy and math.floor(cy) or "-",
+			tostring(dist), tostring(clamped), tostring(state), tostring(okValid and valid), pinText,
+			z and string.format("%.1f", z) or "ingen"), true)
+		if left <= 0 then
+			ticker:Cancel()
+			ns.navTesting = nil
+			pcall(function()
+				if okOld and old then
+					C_Map.SetUserWaypoint(old)
+					C_SuperTrack.SetSuperTrackedUserWaypoint(wasTracking and true or false)
+				else
+					C_Map.ClearUserWaypoint()
+				end
+			end)
+			NavLog("klart; din egen vägpunkt är tillbaka. /reload sparar raderna.")
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
 
 function ns.RefreshPins()
 	if not ns.db then return end

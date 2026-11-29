@@ -7,16 +7,26 @@
 --     color when your skill is high enough and red when it isn't.
 --   * Every node you gather (or try to) is saved with where it was, and
 --     sent to the guild. Map.lua shows the ones the guild knows on the
---     world map and the minimap, at any distance.
+--     world map and the minimap, at any distance, and Map.lua can put the
+--     game's waypoint, with a marker, on the nearest one.
 --
 -- A node's position is yours when you start gathering it (within a few
 -- yards). A node already saved within 20 yards under the same name is the
 -- same node: its time is brought up to date.
 --
+-- Height (0.2): when the game gives a real height (UnitPosition's z; on
+-- some clients it is always 0), yours is saved with the node, since you
+-- stand at it, and the markers on the screen use it.
+--
 -- Guild channel (prefix LANTM):
 --   N|map,x,y,t,name|...   nodes; x and y in 0-10000, t server time
+--   M|map,x,y,t,z,name|... the same with the height in tenths of a yard
+--                           (0.2; 0.1.x clients ignore these)
+--   G|map,x,y,t,name|...   these nodes were gathered (or seen empty) at t
+--                           (0.2): the marker leaves them out for a while;
+--                           sent and heard only with db.guildGone
 --   S;since                 send me the nodes you found after `since`
--- An S is answered by whisper with the answerer's own finds only, so
+-- An S is answered in guild chat with the answerer's own finds only, so
 -- nobody sends what someone else found.
 
 local addonName, ns = ...
@@ -172,8 +182,17 @@ function ns.Yards(map, x1, y1, x2, y2)
 	return math.sqrt(((x1 - x2) * w) ^ 2 + ((y1 - y2) * h) ^ 2)
 end
 
+-- Your height in yards, or nil when the game doesn't give one (it is 0
+-- on clients that hide it, and hidden in instances).
+function ns.MyHeight()
+	if not UnitPosition then return end
+	local ok, _, _, z = pcall(UnitPosition, "player")
+	z = ok and Plain(z)
+	if type(z) == "number" and z ~= 0 then return z end
+end
+
 ---------------------------------------------------------------------------
--- Saved nodes: db.nodes[map] = { { name, x, y, t, by, mine }, ... }
+-- Saved nodes: db.nodes[map] = { { name, x, y, z, t, by, mine }, ... }
 
 ns.version = 0  -- raised on every change, so the pins know to redraw
 
@@ -181,34 +200,78 @@ local function Clean(name)
 	return (name:gsub("[|,;]", ""))
 end
 
+-- The saved node of that name within 20 yards, or nil.
+function ns.FindNode(map, x, y, name)
+	local list = db and db.nodes[map]
+	if not list or type(name) ~= "string" then return end
+	name = Clean(name)
+	for _, n in ipairs(list) do
+		if n.name == name then
+			local d = ns.Yards(map, n.x, n.y, x, y)
+			if d and d <= SAME_NODE_YARDS or (not d and math.abs(n.x - x) < 0.004 and math.abs(n.y - y) < 0.004) then
+				return n
+			end
+		end
+	end
+end
+
 -- Saves a node; returns true when it is a new one.
-function ns.AddNode(map, x, y, name, t, by, mine)
+function ns.AddNode(map, x, y, name, t, by, mine, z)
 	if not db or not map or not x or not y or type(name) ~= "string" or name == "" then return false end
 	name = Clean(name)
 	db.nodes[map] = db.nodes[map] or {}
 	local list = db.nodes[map]
-	for _, n in ipairs(list) do
-		if n.name == name then
-			local d = ns.Yards(map, n.x, n.y, x, y)
-			local same = d and d <= SAME_NODE_YARDS or (not d and math.abs(n.x - x) < 0.004 and math.abs(n.y - y) < 0.004)
-			if same then
-				if (t or 0) > (n.t or 0) then n.t = t end
-				if mine then n.mine = true end
-				return false
-			end
+	local n = ns.FindNode(map, x, y, name)
+	if n then
+		if (t or 0) > (n.t or 0) then n.t = t end
+		if mine then n.mine = true end
+		if z and not n.z then
+			n.z = z
+			ns.version = ns.version + 1
 		end
+		return false
 	end
 	if #list >= MAX_PER_MAP then
 		-- Full: drop the one seen longest ago.
 		local oldest, at = nil, math.huge
-		for i, n in ipairs(list) do
-			if (n.t or 0) < at then oldest, at = i, n.t or 0 end
+		for i, old in ipairs(list) do
+			if (old.t or 0) < at then oldest, at = i, old.t or 0 end
 		end
 		table.remove(list, oldest)
 	end
-	table.insert(list, { name = name, x = x, y = y, t = t or GetServerTime(), by = by, mine = mine or nil })
+	table.insert(list, { name = name, x = x, y = y, z = z, t = t or GetServerTime(), by = by, mine = mine or nil })
 	ns.version = ns.version + 1
 	return true
+end
+
+-- A node is gone (gathered, or seen empty) at t, and back when seen
+-- again. The markers leave a gone node out for ns.GONE_SECONDS.
+ns.GONE_SECONDS = 15 * 60
+
+function ns.IsGone(n)
+	return n.gone and GetServerTime() - n.gone < ns.GONE_SECONDS
+end
+
+local ShareGone
+
+function ns.MarkGone(map, n, t, quiet)
+	t = t or GetServerTime()
+	if ns.IsGone(n) then return end
+	-- From the guild: not when we have seen it there since.
+	if quiet and n.seen and n.seen > t then return end
+	n.gone = t
+	if not quiet and ShareGone then ShareGone(map, n) end
+end
+
+-- Seen there. Not right after it went: a gathered herb stays while you
+-- loot it, and a vein through all its pulls.
+local LINGER = 60
+
+function ns.MarkSeen(n)
+	local now = GetServerTime()
+	if n.gone and now - n.gone < LINGER then return end
+	n.gone = nil
+	n.seen = now
 end
 
 function ns.Nodes(map)
@@ -229,27 +292,41 @@ end
 
 local send
 
+-- A node as text, and the message kind it goes in: M with a height, N without.
 local function Entry(map, n)
-	return string.format("%d,%d,%d,%d,%s", map, math.floor(n.x * 10000), math.floor(n.y * 10000), n.t or 0, n.name)
+	local x, y = math.floor(n.x * 10000), math.floor(n.y * 10000)
+	if n.z then
+		return string.format("%d,%d,%d,%d,%d,%s", map, x, y, n.t or 0, math.floor(n.z * 10 + 0.5), n.name), "M"
+	end
+	return string.format("%d,%d,%d,%d,%s", map, x, y, n.t or 0, n.name), "N"
 end
 
--- Sends entries in as few messages as fit (255 bytes each).
-local function SendEntries(entries, channel, target)
+-- Sends nodes in as few messages as fit (255 bytes each).
+local function SendEntries(nodes, channel, target)
 	if not send then return end
-	local msg = "N"
-	for _, e in ipairs(entries) do
+	local msgs = {}
+	for _, item in ipairs(nodes) do
+		local e, kind = Entry(item.map, item.n)
+		local msg = msgs[kind] or kind
 		if #msg + 1 + #e > 250 then
 			send(msg, channel, target)
-			msg = "N"
+			msg = kind
 		end
-		msg = msg .. "|" .. e
+		msgs[kind] = msg .. "|" .. e
 	end
-	if msg ~= "N" then send(msg, channel, target) end
+	for kind, msg in pairs(msgs) do
+		if msg ~= kind then send(msg, channel, target) end
+	end
 end
 
 local function Share(map, node)
 	if not db.share or not ns.InOurGuild() then return end
-	SendEntries({ Entry(map, node) }, "GUILD")
+	SendEntries({ { map = map, n = node } }, "GUILD")
+end
+
+ShareGone = function(map, n)
+	if not send or not db.share or not db.guildGone or not ns.InOurGuild() then return end
+	send(string.format("G|%d,%d,%d,%d,%s", map, math.floor(n.x * 10000), math.floor(n.y * 10000), n.gone, n.name), "GUILD")
 end
 
 local answered = {}
@@ -267,14 +344,11 @@ local function Answer(sender, since)
 	end
 	if #found == 0 then return end
 	table.sort(found, function(a, b) return (a.n.t or 0) > (b.n.t or 0) end)
-	local entries = {}
-	for i = 1, math.min(#found, MAX_ANSWER) do
-		entries[i] = Entry(found[i].map, found[i].n)
-	end
+	for i = MAX_ANSWER + 1, #found do found[i] = nil end
 	-- To the guild, not a whisper: on Forever the sender is a two-word name
 	-- ("First Last") that whispers can't reach. Members who already have
 	-- these finds just skip them.
-	SendEntries(entries, "GUILD")
+	SendEntries(found, "GUILD")
 end
 
 local function OnAddonMessage(prefix, msg, channel, sender)
@@ -288,16 +362,31 @@ local function OnAddonMessage(prefix, msg, channel, sender)
 	if who == me or who:match("^(%S+)") == me then return end
 	if channel ~= "GUILD" and channel ~= "WHISPER" then return end
 	local kind = msg:sub(1, 1)
-	if kind == "N" then
+	if kind == "N" or kind == "M" then
 		local added = 0
 		for e in msg:gmatch("|([^|]+)") do
-			local map, x, y, t, name = e:match("^(%d+),(%d+),(%d+),(%d+),(.+)$")
+			local map, x, y, t, z, name
+			if kind == "M" then
+				map, x, y, t, z, name = e:match("^(%d+),(%d+),(%d+),(%d+),(-?%d+),(.+)$")
+				z = tonumber(z)
+				z = z and z / 10
+			else
+				map, x, y, t, name = e:match("^(%d+),(%d+),(%d+),(%d+),(.+)$")
+			end
 			map, x, y, t = tonumber(map), tonumber(x), tonumber(y), tonumber(t)
 			if map and x and y and name and ns.NodeInfo(name) then
-				if ns.AddNode(map, x / 10000, y / 10000, name, t, who, false) then added = added + 1 end
+				if ns.AddNode(map, x / 10000, y / 10000, name, t, who, false, z) then added = added + 1 end
 			end
 		end
 		if added > 0 and ns.RefreshPins then ns.RefreshPins() end
+	elseif kind == "G" then
+		if not db.guildGone then return end
+		for e in msg:gmatch("|([^|]+)") do
+			local map, x, y, t, name = e:match("^(%d+),(%d+),(%d+),(%d+),(.+)$")
+			map, x, y, t = tonumber(map), tonumber(x), tonumber(y), tonumber(t)
+			local n = map and x and y and t and ns.FindNode(map, x / 10000, y / 10000, name)
+			if n and t <= GetServerTime() + 60 then ns.MarkGone(map, n, t, true) end
+		end
 	elseif kind == "S" and channel == "GUILD" then
 		local since = tonumber(msg:match("^S;(%d+)"))
 		if since then C_Timer.After(1 + math.random() * 4, function() Answer(sender, since) end) end
@@ -327,6 +416,8 @@ local function GatherKind(spellID)
 	return name and gatherNames[name]
 end
 
+local pending  -- the node a gathering spell was just cast on
+
 local function OnCastSent(unit, target, _, spellID)
 	if unit ~= "player" then return end
 	local kind = GatherKind(Plain(spellID))
@@ -339,11 +430,25 @@ local function OnCastSent(unit, target, _, spellID)
 	end
 	local map, x, y = ns.MyPosition()
 	if not map then return end
-	if ns.AddNode(map, x, y, target, GetServerTime(), UnitName("player"), true) then
+	if ns.AddNode(map, x, y, target, GetServerTime(), UnitName("player"), true, ns.MyHeight()) then
 		local list = db.nodes[map]
 		Share(map, list[#list])
 		if ns.RefreshPins then ns.RefreshPins() end
 	end
+	local n = ns.FindNode(map, x, y, target)
+	if n then
+		ns.MarkSeen(n)
+		pending = { map = map, n = n, at = GetTime() }
+	end
+end
+
+-- The gathering went through: the node is gone for now (a vein with more
+-- in it stays, but you are standing at it anyway).
+local function OnCastDone(unit, _, spellID)
+	if unit ~= "player" or not pending or GetTime() - pending.at > 15 then return end
+	if not GatherKind(Plain(spellID)) then return end
+	ns.MarkGone(pending.map, pending.n)
+	pending = nil
 end
 
 ---------------------------------------------------------------------------
@@ -397,7 +502,7 @@ end
 local function Help()
 	local total, maps = ns.Count()
 	Print(string.format("känner till %d fyndplatser på %d kartor.", total, maps))
-	Print("/lm glöd (lys upp noden framför dig), /lm räckvidd 15, /lm minimap, /lm karta, /lm alla (även andra yrkens noder), /lm dela, /lm test.")
+	Print("/lm glöd (lys upp noden framför dig), /lm räckvidd 15, /lm markör (spelets vägpunkt på närmaste noden; av från början), /lm tomma, /lm plockat, /lm minimap, /lm karta, /lm alla (även andra yrkens noder), /lm dela, /lm test.")
 end
 
 SLASH_LANTMATERIET1 = "/lm"
@@ -409,6 +514,8 @@ SlashCmdList.LANTMATERIET = function(msg)
 		ns.SetGlow(not db.glow)
 	elseif cmd == "räckvidd" or cmd == "rackvidd" or cmd == "range" then
 		ns.SetRange(tonumber(arg))
+	elseif cmd == "markör" or cmd == "markor" or cmd == "marker" then
+		ns.SetMarker()
 	elseif cmd == "minimap" then
 		Toggle("minimap", "fyndplatserna visas på minikartan.", "fyndplatserna visas inte på minikartan.")
 	elseif cmd == "karta" then
@@ -417,6 +524,12 @@ SlashCmdList.LANTMATERIET = function(msg)
 		Toggle("all", "alla noder visas, även för yrken du inte har.", "bara noder för dina egna yrken visas.")
 	elseif cmd == "dela" then
 		Toggle("share", "dina fynd delas med gillet.", "dina fynd delas inte längre med gillet.")
+	elseif cmd == "tomma" then
+		Toggle("skipEmpty", "markören hoppar över platser du ser är tomma.", "markören hoppar inte över platser du ser är tomma.")
+	elseif cmd == "plockat" then
+		Toggle("guildGone", "du och gillet berättar för varandra vad som plockats.", "plockade noder delas inte med gillet.")
+	elseif cmd == "nav" then
+		ns.NavTest()
 	elseif cmd == "test" then
 		ns.Test()
 	else
@@ -425,7 +538,7 @@ SlashCmdList.LANTMATERIET = function(msg)
 end
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "CHAT_MSG_ADDON", "UNIT_SPELLCAST_SENT",
+for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "CHAT_MSG_ADDON", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
 	"SKILL_LINES_CHANGED", "CHAT_MSG_SKILL" }) do
 	pcall(events.RegisterEvent, events, event)
 end
@@ -438,9 +551,11 @@ events:SetScript("OnEvent", function(_, event, ...)
 		ns.db = db
 		db.nodes = db.nodes or {}
 		db.learned = db.learned or {}
-		for _, key in ipairs({ "glow", "minimap", "map", "share" }) do
+		for _, key in ipairs({ "glow", "minimap", "map", "share", "skipEmpty", "guildGone" }) do
 			if db[key] == nil then db[key] = true end
 		end
+		-- The marker takes over the game's waypoint: only for those who ask.
+		if db.marker == nil then db.marker = false end
 		db.range = db.range or 15
 		return
 	end
@@ -472,6 +587,8 @@ events:SetScript("OnEvent", function(_, event, ...)
 		OnAddonMessage(...)
 	elseif event == "UNIT_SPELLCAST_SENT" then
 		OnCastSent(...)
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		OnCastDone(...)
 	else
 		ns.ForgetSkills()
 	end

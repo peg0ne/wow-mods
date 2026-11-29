@@ -1010,6 +1010,10 @@ local SETTINGS = {
 		{ key = "plates", label = "Namnskyltar över spelare", slash = { "BOLAGSVERKET", "namnskyltar" },
 			tip = "Visar vänliga spelares namn som namnskyltar, så att de också får färg, blixt och <Gille> under namnet. Den andra fraktionen blir röd. Inte i instanser." },
 	} },
+	{ addon = "Statsheraldikern", tab = "guild", title = "Statsheraldikern", db = "StatsheraldikernDB", items = {
+		{ key = "off", label = "Stort fönster för gillets tabard", invert = true,
+			tip = "Hos tabardförsäljaren. Av: spelets eget lilla fönster." },
+	} },
 	{ addon = "Eniro", tab = "guild", title = "Eniro", db = "EniroCharDB", items = {
 		{ key = "share", label = "Dela min position med gillet", slash = { "ENIRO", "dela" } },
 	} },
@@ -1028,6 +1032,12 @@ local SETTINGS = {
 	{ addon = "Lantmateriet", tab = "game", title = "Lantmäteriet", db = "LantmaterietDB", items = {
 		{ key = "glow", label = "Lys upp noden framför dig", default = true, slash = { "LANTMATERIET", "glöd" },
 			tip = "Örter och malm inom några meter, i rött om din färdighet är för låg." },
+		{ key = "marker", label = "Markör i världen på närmaste noden",
+			tip = "Spelets vägpunkt på den närmaste kända noden du kan plocka, med namn och avstånd, när du inte följer ett uppdrag eller en egen vägpunkt." },
+		{ key = "skipEmpty", label = "Hoppa över platser du ser är tomma", default = true, under = "marker",
+			tip = "En känd plats framför dig inom glödens räckvidd där inget finns hoppas över i 15 minuter. Kräver glöden." },
+		{ key = "guildGone", label = "Dela plockade noder med gillet", default = true, under = "marker",
+			tip = "Det du plockar (och platser du ser är tomma) hoppar gillets markörer över, och tvärtom." },
 		{ key = "minimap", label = "Fyndplatser på minikartan", default = true },
 		{ key = "map", label = "Fyndplatser på världskartan", default = true },
 		{ key = "all", label = "Även andra yrkens noder" },

@@ -400,15 +400,39 @@ local function HookCompactFrames()
 	end)
 end
 
--- A nameplate coming into view: after Blizzard has filled it in.
-local function PlateAdded(unit)
-	if not db or not db.plates or not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
+local function PlateFrame(unit)
+	if not C_NamePlate or not C_NamePlate.GetNamePlateForUnit then return end
 	local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
 	if not ok or not plate or (plate.IsForbidden and plate:IsForbidden()) then return end
 	local uf = plate.UnitFrame
-	if not uf or (uf.IsForbidden and uf:IsForbidden()) or not PlateUnit(uf) then return end
-	local fs = Attach(uf)
+	if not uf or (uf.IsForbidden and uf:IsForbidden()) then return end
+	return uf
+end
+
+-- A nameplate coming into view: after Blizzard has filled it in.
+-- The game reuses nameplate frames (0.5.1): one that showed a player may
+-- next show an NPC or an object (the plate over what the Interact key would
+-- use), which Blizzard may not give a new name. So a frame we styled before
+-- is always gone over again, which takes our guild line and bolt off it.
+local function PlateAdded(unit)
+	local uf = PlateFrame(unit)
+	if not uf then return end
+	local fs = NameString(uf)
+	if not (fs and tracked[fs]) then
+		if not db or not db.plates or not PlateUnit(uf) then return end
+		fs = Attach(uf)
+	end
 	if fs then C_Timer.After(0, function() Apply(fs) end) end
+end
+
+-- A nameplate going away: nothing of ours stays on the frame for its next unit.
+local function PlateRemoved(unit)
+	local uf = PlateFrame(unit)
+	local fs = uf and NameString(uf)
+	local t = fs and tracked[fs]
+	if not t then return end
+	t.icon:Hide()
+	if t.guild then t.guild:Hide() end
 end
 
 local function AllPlates()
@@ -617,11 +641,15 @@ frame:RegisterEvent("PLAYER_GUILD_UPDATE")
 frame:RegisterEvent("GUILD_ROSTER_UPDATE")
 frame:RegisterEvent("UNIT_NAME_UPDATE")
 frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+frame:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("UNIT_PET")
 frame:SetScript("OnEvent", function(_, event, arg1)
 	if event == "NAME_PLATE_UNIT_ADDED" then
 		if type(arg1) == "string" then PlateAdded(arg1) end
+		return
+	elseif event == "NAME_PLATE_UNIT_REMOVED" then
+		if type(arg1) == "string" then PlateRemoved(arg1) end
 		return
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		if platesWaiting then ApplyPlateSettings() end

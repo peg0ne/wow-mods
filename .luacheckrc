@@ -21,6 +21,7 @@ globals = {
 	"SLASH_SCB1", "SLASH_SCB2", "SkolverketCharDB",
 	"SkolverketDB", "SlashCmdList", "PTSDB", "SLASH_PTS1", "SLASH_PTS2", "RiksantikvarieambetetDB", "SLASH_RAA1", "SLASH_RAA2",
 	"LantmaterietDB", "SLASH_LANTMATERIET1", "SLASH_LANTMATERIET2",
+	"StatsheraldikernDB", "SLASH_STATSHERALDIKERN1", "SLASH_STATSHERALDIKERN2",
 	-- Opening the color picker sets its fields (Bolagsverket).
 	"ColorPickerFrame", "StaticPopupDialogs",
 }
@@ -28,17 +29,20 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
+	-- The tabard vendor's window (Statsheraldikern).
+	"TabardFrame", "TabardModel", "TabardFrameAcceptButton", "TabardFrame_UpdateTextures", "GetTabardCreationCost",
+	"HideUIPanel", "GetCoinTextureString", "C_CurrencyInfo", "IsGuildLeader",
 	"GetChannelList", "EnumerateServerChannels", "LeaveChannelByName", "JoinChannelByName", "ChatFrame_AddChannel", "ChatFrameUtil",
 	"LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "UnitXP", "UnitXPMax", "UnitIsFeignDeath", "GetInstanceInfo", "UnitHealth", "UnitAffectingCombat", "tContains",
 	"COMBATLOG_HONORGAIN", "COMBATLOG_HONORGAIN_NO_RANK",
-	"UnitQuestTrivialLevelRange", "GetQuestGreenRange", "QuestDifficultyColors", "GetServerTime", "GossipFrame", "InCombatLockdown", "QuestFrame",
+	"UnitQuestTrivialLevelRange", "GetQuestGreenRange", "QuestDifficultyColors", "GetServerTime", "GossipFrame", "InCombatLockdown", "IsMounted", "SuperTrackedFrame", "QuestFrame",
 	"AcceptQuest", "Ambiguate", "BackdropTemplateMixin", "BokforingFrame", "BokforingDB", "Auctionator", "C_AuctionHouse", "AuctionHouseFrame", "ChatEdit_InsertLink", "GetItemStats", "GetItemInfoInstant", "ITEM_QUALITY_COLORS", "StaticPopup_Show", "OKAY", "CANCEL", "MenuUtil", "ReloadUI",
 	"GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemInfo", "C_MerchantFrame", "GetItemCount", "ProfessionsFrame", "TradeSkillFrame",
 	"COMBATLOG_OBJECT_REACTION_HOSTILE", "COMBATLOG_OBJECT_TYPE_GUARDIAN", "CompactUnitFrame_UpdateName", "PartyFrame", "UnitInParty", "UnitInRaid", "UnitIsInMyGuild", "UnitIsUnit",
 	"COMBATLOG_OBJECT_TYPE_PET", "COMBATLOG_OBJECT_TYPE_PLAYER", "COMBATLOG_XPGAIN_FIRSTPERSON",
 	"C_AddOns", "C_CVar", "C_ChatInfo", "C_Container", "C_DeathRecap", "C_EventUtils", "C_GossipInfo",
 	"C_GuildInfo", "C_Item", "C_Map", "C_Minimap", "C_Console", "ConsoleGetAllCommands", "C_NamePlate", "UnitCanAttack", "C_PartyInfo", "C_QuestLog", "C_Spell",
-	"C_SuperTrack", "C_Timer", "C_TradeSkillUI", "C_XMLUtil", "CanMerchantRepair",
+	"C_SuperTrack", "C_Timer", "GetCameraZoom", "IsMouseButtonDown", "UnitPosition", "C_Navigation", "UiMapPoint", "C_TradeSkillUI", "C_XMLUtil", "CanMerchantRepair",
 	"ChatEdit_GetActiveWindow", "ChatFrame_AddMessageEventFilter", "ChatFrame_SendTell",
 	"ChatTypeInfo", "CompleteQuest", "CreateFrame", "CreateVector2D", "DEFAULT_CHAT_FRAME",
 	"DeathRecap_GetEvents", "Enum", "FauxScrollFrame_GetOffset", "GameTooltip", "GetActiveTitle",

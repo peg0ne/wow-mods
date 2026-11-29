@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Statsheraldikern
+## Category: THÖNDERSTÖRM
+## IconTexture: Interface\Icons\INV_Shirt_GuildTabard_01
+## Notes: A large window for designing the guild tabard at the tabard vendor, in place of the game's small one: a big model you can turn and zoom, the crest up close, and every emblem, color and background side by side to pick from. /heraldik for the commands.
+## Version: 0.1.1
+## Dependencies: Statskontoret
+## SavedVariables: StatsheraldikernDB
+Core.lua
