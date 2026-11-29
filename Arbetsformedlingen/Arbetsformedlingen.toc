@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Arbetsförmedlingen
-## Category: THÖNDERSTÖRM
+## Category: offentlig sekt
 ## IconTexture: Interface\Icons\INV_Scroll_03
 ## Notes: Retired: the shared quests and Platsbanken weren't being used. This empty copy replaces the old one, switches itself off and can be deleted.
 ## Version: 0.8

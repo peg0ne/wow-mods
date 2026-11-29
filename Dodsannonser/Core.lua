@@ -1,4 +1,4 @@
--- Dödsannonser: obituaries for THÖNDERSTÖRM on WoW Forever.
+-- Dödsannonser: obituaries for offentlig sekt on WoW Forever.
 -- Rättsmedicinalverket hands every member the record of every guild
 -- member's death; this turns each one into a short newspaper-style notice
 -- in chat. Nothing is sent: everyone with the addon writes the notice
@@ -26,7 +26,8 @@
 
 local _, ns = ...
 
-ns.GUILD = "THÖNDERSTÖRM"
+ns.GUILD = "offentlig sekt"
+ns.GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 local SKULL = "|TInterface\\TargetingFrame\\UI-TargetingFrame-Skull:14|t"
 local STAR = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_1:14|t"
 local PREFIX = "DODSANNONS"   -- addon message prefix for level-ups
@@ -64,7 +65,7 @@ local function Print(text)
 end
 
 local function InOurGuild()
-	return GetGuildInfo("player") == ns.GUILD
+	return ns.GUILDS[GetGuildInfo("player")] == true
 end
 
 ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
--- Lantmäteriet: gathering nodes (herbs and ore) for THÖNDERSTÖRM.
+-- Lantmäteriet: gathering nodes (herbs and ore) for offentlig sekt.
 --
 -- The game doesn't tell addons where the nodes around you are, so this
 -- works two ways:
@@ -32,7 +32,8 @@
 
 local addonName, ns = ...
 
-ns.GUILD = "THÖNDERSTÖRM"
+ns.GUILD = "offentlig sekt"
+ns.GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 ns.PREFIX = "LANTM"
 local SAME_NODE_YARDS = 20
 local MAX_PER_MAP = 3000
@@ -53,7 +54,7 @@ end
 ns.Plain = Plain
 
 function ns.InOurGuild()
-	return GetGuildInfo("player") == ns.GUILD
+	return ns.GUILDS[GetGuildInfo("player")] == true
 end
 
 local function Short(name)

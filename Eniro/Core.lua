@@ -1,4 +1,4 @@
--- Eniro: where the guild is, for THÖNDERSTÖRM on WoW Forever.
+-- Eniro: where the guild is, for offentlig sekt on WoW Forever.
 -- The member list (level, class, zone) comes from the guild roster and
 -- needs nothing from anyone. Position sharing is opt-in per character
 -- (/eniro dela, or the box in the window): while it is on, your map
@@ -13,7 +13,8 @@
 
 local addonName, ns = ...
 
-ns.GUILD = "THÖNDERSTÖRM"
+ns.GUILD = "offentlig sekt"
+ns.GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 -- From the .toc, so a release raises it and older copies hear about it.
 ns.VERSION = Statskontoret.AddonVersion(addonName, "0.1")
 ns.PREFIX = "ENIRO"
@@ -36,7 +37,7 @@ function ns.Short(name)
 end
 
 function ns.InOurGuild()
-	return GetGuildInfo("player") == ns.GUILD
+	return ns.GUILDS[GetGuildInfo("player")] == true
 end
 
 local RequestRoster = Statskontoret.RequestRoster

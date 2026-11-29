@@ -1,4 +1,4 @@
--- Gildepanel: a panel for THÖNDERSTÖRM, with a minimap button that is off by default.
+-- Gildepanel: a panel for offentlig sekt, with a minimap button that is off by default.
 -- It only reads what Skatteverket (SkatteverketDB, SkatteverketCharDB) and
 -- Swedbank (SwedbankCharDB) keep in their saved data, which those addons
 -- update while you play. It never writes to them and sends no messages;
@@ -45,7 +45,8 @@
 -- on the account counts for all of them.
 
 local ADDON = ...
-local GUILD = "THÖNDERSTÖRM"
+local GUILD = "offentlig sekt"
+local GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 -- Play time since the debt (Skatteverket 0.28 and later).
 local GOOD, NEGATIVE = 8 * 3600, 12 * 3600
 -- Real time since the debt, for members still on older Skatteverkets.
@@ -106,7 +107,7 @@ local function Short(name)
 end
 
 local function InGuild()
-	return GetGuildInfo("player") == GUILD
+	return GUILDS[GetGuildInfo("player")] == true
 end
 
 local function SetVisible(region, on)
@@ -1871,7 +1872,7 @@ local function DailyGuild(add, levels, prev)
 	add(format("|cffffd100Gillet:|r %d av %d inloggade", online or 0, total or 0))
 	local motd = GetGuildRosterMOTD and GetGuildRosterMOTD() or ""
 	if motd ~= "" then add("   |cff40c0ff" .. motd .. "|r") end
-	if not (prev and prev.levels and levels and prev.guild == GetGuildInfo("player")) then return end
+	if not (prev and prev.levels and levels and (prev.guild == GetGuildInfo("player") or (GUILDS[prev.guild] and InGuild()))) then return end
 	local joined, left, ups = {}, {}, {}
 	for name, level in pairs(levels) do
 		local was = prev.levels[name]

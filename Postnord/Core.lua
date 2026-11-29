@@ -14,7 +14,8 @@
 
 local ADDON = ...
 local PREFIX = "POSTNORD"
-local GUILD = "THÖNDERSTÖRM"
+local GUILD = "offentlig sekt"
+local GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 
 local db
 local mine          -- this pack's version, or nil for "dev"
@@ -35,7 +36,7 @@ local function Number(v)
 end
 
 local function InOurGuild()
-	return IsInGuild() and GetGuildInfo("player") == GUILD
+	return IsInGuild() and GUILDS[GetGuildInfo("player")] == true
 end
 
 local function Send(msg)

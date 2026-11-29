@@ -1,9 +1,9 @@
 ## Interface: 16001
 ## Title: Skolverket
-## Category: THÖNDERSTÖRM
+## Category: offentlig sekt
 ## IconTexture: Interface\Icons\INV_Misc_Book_07
 ## Notes: Item tooltips naming the guild members who can craft the item (from Skatteverket's recipe lists). Recipes and professions themselves are in Skatteverket's /skatt yrken.
-## Version: 0.6
+## Version: 0.6.1
 ## Dependencies: Statskontoret
 ## OptionalDeps: Skatteverket
 ## SavedVariables: SkolverketDB

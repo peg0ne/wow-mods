@@ -1,4 +1,4 @@
--- Skolverket: item tooltips naming who in THÖNDERSTÖRM can craft the item,
+-- Skolverket: item tooltips naming who in offentlig sekt can craft the item,
 -- on WoW Forever.
 --
 -- Until 0.2 Skolverket was a whole crafting directory; Skatteverket 0.22 has
@@ -12,7 +12,8 @@
 
 local _, ns = ...
 
-ns.GUILD = "THÖNDERSTÖRM"
+ns.GUILD = "offentlig sekt"
+ns.GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 
 local ready = false
 ns.online = {}
@@ -25,7 +26,7 @@ function ns.Short(name)
 end
 
 function ns.InOurGuild()
-	return GetGuildInfo("player") == ns.GUILD
+	return ns.GUILDS[GetGuildInfo("player")] == true
 end
 
 -- This character's full name as the guild sees it. Forever names have two

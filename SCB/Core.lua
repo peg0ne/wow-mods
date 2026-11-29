@@ -1,4 +1,4 @@
--- SCB (Statistiska centralbyrån): guild statistics for THÖNDERSTÖRM on
+-- SCB (Statistiska centralbyrån): guild statistics for offentlig sekt on
 -- WoW Forever. Each character counts its own:
 --   deaths     from Rättsmedicinalverket, by cause (fall, drowning, NPC,
 --              hostile player, other)
@@ -17,7 +17,8 @@
 
 local _, ns = ...
 
-ns.GUILD = "THÖNDERSTÖRM"
+ns.GUILD = "offentlig sekt"
+ns.GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 ns.VERSION = "0.1"
 ns.PREFIX = "SCB"
 local SEND_EVERY = 600
@@ -43,7 +44,7 @@ function ns.Short(name)
 end
 
 function ns.InOurGuild()
-	return GetGuildInfo("player") == ns.GUILD
+	return ns.GUILDS[GetGuildInfo("player")] == true
 end
 
 -- This character's full name as the guild sees it (two-word Forever names).

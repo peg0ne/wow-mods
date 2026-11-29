@@ -1,4 +1,4 @@
--- Rättsmedicinalverket: death records for THÖNDERSTÖRM on WoW Forever.
+-- Rättsmedicinalverket: death records for offentlig sekt on WoW Forever.
 -- When you die it reads the game's Death Recap (the combat log is closed
 -- to addons on Forever) and works out what killed you. Values the client
 -- marks secret are treated as unknown. The record goes to the guild,
@@ -31,7 +31,8 @@
 
 local _, ns = ...
 
-ns.GUILD = "THÖNDERSTÖRM"
+ns.GUILD = "offentlig sekt"
+ns.GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 ns.VERSION = "0.1"
 ns.PREFIX = "RMV"
 local KEEP = 500        -- deaths kept in the saved log
@@ -73,7 +74,7 @@ local function Short(name)
 end
 
 local function InOurGuild()
-	return GetGuildInfo("player") == ns.GUILD
+	return ns.GUILDS[GetGuildInfo("player")] == true
 end
 
 -- This character's full name as the guild sees it (two-word Forever names).

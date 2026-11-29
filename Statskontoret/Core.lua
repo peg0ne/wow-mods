@@ -1,4 +1,4 @@
--- Statskontoret: code the THÖNDERSTÖRM addons share, so a fix lands in one
+-- Statskontoret: code the offentlig sekt addons share, so a fix lands in one
 -- place. Other addons list it under ## Dependencies, which makes the game
 -- load it first, and reach it through the global Statskontoret.
 --
