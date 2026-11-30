@@ -68,7 +68,30 @@ end
 
 local skills, skillsAt = {}, -1
 
--- Your skill for a kind ("herb", "ore") with racial bonuses, or nil
+-- Lockpicking isn't a profession, so GetProfessions doesn't list it: it
+-- is a skill line of its own (633), read from the skills list or, where
+-- the client has it, the trade skill API. nil when you don't have it.
+local LOCKPICKING_LINE = 633
+
+local function LockSkill()
+	if GetNumSkillLines and GetSkillLineInfo then
+		for i = 1, GetNumSkillLines() do
+			local ok, name, header, _, rank, temp, modifier = pcall(GetSkillLineInfo, i)
+			if ok and not header and (name == "Lockpicking" or name == "Låsdyrkning") then
+				return (tonumber(rank) or 0) + (tonumber(temp) or 0) + (tonumber(modifier) or 0)
+			end
+		end
+	end
+	local get = C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID
+	if get then
+		local ok, info = pcall(get, LOCKPICKING_LINE)
+		if ok and type(info) == "table" and (info.maxSkillLevel or 0) > 0 then
+			return (info.skillLevel or 0) + (info.skillModifier or 0)
+		end
+	end
+end
+
+-- Your skill for a kind ("herb", "ore", "lock") with racial bonuses, or nil
 -- without the profession.
 function ns.Skill(kind)
 	if GetTime() - skillsAt > 5 then
@@ -89,7 +112,8 @@ function ns.Skill(kind)
 			end
 		end
 	end
-	return skills[kind]
+	if kind == ns.LOCK and skills.lock == nil then skills.lock = LockSkill() or false end
+	return skills[kind] or nil
 end
 
 function ns.ForgetSkills()
@@ -122,7 +146,7 @@ end
 -- "Kräver 175 (du har 160)" and the like, for tooltips.
 function ns.NeedText(kind, need)
 	local have = ns.Skill(kind)
-	local what = kind == ns.HERB and "örtkunskap" or "gruvbrytning"
+	local what = kind == ns.HERB and "örtkunskap" or kind == ns.LOCK and "låsdyrkning" or "gruvbrytning"
 	if not have then return "Kräver " .. what .. (need and (" " .. need) or "") .. " (du har den inte)" end
 	if not need then return string.format("Du har %s %d", what, have) end
 	return string.format("Kräver %s %d (du har %d)", what, need, have)
@@ -247,11 +271,16 @@ function ns.AddNode(map, x, y, name, t, by, mine, z)
 end
 
 -- A node is gone (gathered, or seen empty) at t, and back when seen
--- again. The markers leave a gone node out for ns.GONE_SECONDS.
+-- again. The markers leave a gone node out for ns.GONE_SECONDS, a
+-- footlocker for ns.LOCK_GONE_SECONDS: they come back within minutes, and
+-- one not back yet is found empty when you face its spot (/lm tomma).
 ns.GONE_SECONDS = 15 * 60
+ns.LOCK_GONE_SECONDS = 2 * 60
 
 function ns.IsGone(n)
-	return n.gone and GetServerTime() - n.gone < ns.GONE_SECONDS
+	if not n.gone then return false end
+	local wait = ns.IsLockName(n.name) and ns.LOCK_GONE_SECONDS or ns.GONE_SECONDS
+	return GetServerTime() - n.gone < wait
 end
 
 local ShareGone
@@ -398,9 +427,11 @@ end
 ---------------------------------------------------------------------------
 -- Gathering: the Herb Gathering and Mining spells name the node they are
 -- cast on (UNIT_SPELLCAST_SENT's target). Herb Gathering 2366 and Mining
--- 2575 give the names; the ranks share them.
+-- 2575 give the names; the ranks share them. Pick Lock 1804 (0.3) names the
+-- footlocker; on anything else (a lockbox in your bags, a door) it is
+-- passed over.
 
-local GATHER = { [2366] = ns.HERB, [2575] = ns.ORE }
+local GATHER = { [2366] = ns.HERB, [2575] = ns.ORE, [1804] = ns.LOCK }
 local gatherNames
 
 local function GatherKind(spellID)
@@ -425,6 +456,7 @@ local function OnCastSent(unit, target, _, spellID)
 	local kind = GatherKind(Plain(spellID))
 	target = Plain(target)
 	if not kind or type(target) ~= "string" or target == "" then return end
+	if kind == ns.LOCK and not ns.IsLockName(target) then return end
 	local known = ns.NodeInfo(target)
 	if not known then
 		-- A node we hadn't heard of: its kind from the spell, its skill later from the tooltip.
@@ -455,7 +487,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Tooltips: hovering a node in the world shows its tooltip, with a line
--- "Requires Herbalism (150)" (or Mining). Names we don't know are learned
+-- "Requires Herbalism (150)" (or Mining, or Lockpicking on a footlocker). Names we don't know are learned
 -- from it, and a line of ours says how it stands for you.
 
 local tipDone = false
@@ -476,6 +508,7 @@ local function OnTooltip(tooltip)
 			local text = line and Plain(line:GetText())
 			if type(text) == "string" then
 				local k = text:find("Herbalism") and ns.HERB or text:find("Mining") and ns.ORE
+					or text:find("Lockpicking") and ns.IsLockName(name) and ns.LOCK
 				if k then
 					kind = k
 					need = tonumber(text:match("(%d+)")) or need
