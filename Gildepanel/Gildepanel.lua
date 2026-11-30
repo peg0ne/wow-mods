@@ -1800,7 +1800,7 @@ end
 local WEEKDAYS = { "söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag" }
 local MONTHS = { "januari", "februari", "mars", "april", "maj", "juni", "juli",
 	"augusti", "september", "oktober", "november", "december" }
-local DAILY_W, DAILY_LIST = 400, 6
+local DAILY_W, DAILY_LIST = 440, 6
 local daily
 
 local function Today()
@@ -1895,6 +1895,37 @@ local function DailyGuild(add, levels, prev)
 	if #ups > 0 then add("   |cffffd100Nya nivåer:|r " .. NameList(ups)) end
 end
 
+-- Environmental deaths, for the short death line.
+local ENV_DEATHS = { Falling = "fall", Drowning = "drunkning", Fatigue = "utmattning",
+	Fire = "eld", Lava = "lava", Slime = "slem" }
+
+-- One obituary as a short line, "Moonmilk (22 Druid) – Southshore Guard i
+-- Hillsbrad Foothills", from Rättsmedicinalverket's record of the death
+-- (the notice keeps its id). The notice's prose when the record is gone.
+local function DeathLine(item)
+	local R = Rattsmedicinalverket
+	local r
+	if R and R.Deaths and item.id then
+		for _, d in ipairs(R.Deaths()) do
+			if d.id == item.id then r = d break end
+		end
+	end
+	if not r or not r.victim then return tostring(item.text or "") end
+	local who = {}
+	if r.victimLevel and r.victimLevel > 0 then table.insert(who, tostring(r.victimLevel)) end
+	local class = r.victimClass and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[r.victimClass]
+	if class then table.insert(who, class) end
+	local name = #who > 0 and format("%s (%s)", r.victim, table.concat(who, " ")) or r.victim
+	local cause
+	if r.kind == "environment" then
+		cause = ENV_DEATHS[r.env] or "okänd orsak"
+	else
+		cause = (r.kind ~= "player" and r.blame) or r.killer or "okänd orsak"
+	end
+	local zone = (r.zone and r.zone ~= "") and (" i " .. r.zone) or ""
+	return format("%s |cff808080–|r %s%s", name, cause, zone)
+end
+
 -- The newest notices since `since`, at most three, newest first.
 local function Newest(list, since)
 	local hits = {}
@@ -1911,15 +1942,18 @@ local function DailyNews(add, prev)
 	if type(d) == "table" and type(d.recent) == "table" then
 		local hits = Newest(d.recent, prev.at)
 		if #hits > 0 then
-			add(format("|cffd8d8d8Dödsannonser:|r %d sedan sist", #hits))
-			for i = 1, math.min(#hits, 3) do add("   |cffd8d8d8" .. tostring(hits[i].text or "") .. "|r") end
+			add(" ")
+			add(format("|cffffd100Dödsannonser:|r %d sedan sist", #hits))
+			for i = 1, math.min(#hits, 5) do add("   |cffd8d8d8" .. DeathLine(hits[i]) .. "|r") end
+			if #hits > 5 then add(format("   |cff808080och %d till (/dodsannons)|r", #hits - 5)) end
 		end
 	end
 	local p = PolisenDB
 	if type(p) == "table" and type(p.incidents) == "table" then
 		local hits = Newest(p.incidents, prev.at)
 		if #hits > 0 then
-			add(format("|cff4080ffPolisen:|r %d %s", #hits, #hits == 1 and "ny anmälning" or "nya anmälningar"))
+			add(" ")
+			add(format("|cffffd100Polisen:|r %d %s", #hits, #hits == 1 and "ny anmälning" or "nya anmälningar"))
 			for i = 1, math.min(#hits, 3) do
 				local inc = hits[i]
 				local zone = (inc.zone and inc.zone ~= "") and (" i " .. inc.zone) or ""
@@ -1934,9 +1968,8 @@ local function DailyText(prev)
 	local function add(text) table.insert(lines, text) end
 	local t = date("*t")
 	local hello = t.hour < 10 and "God morgon" or t.hour < 18 and "God dag" or "God kväll"
-	add(format("|cffffffff%s, %s!|r  Det är %s %d %s.", hello, UnitName("player") or "",
-		WEEKDAYS[t.wday], t.day, MONTHS[t.month]))
-	add(" ")
+	local greeting = format("|cffffffff%s, %s!|r  Det är %s %d %s.", hello, UnitName("player") or "",
+		WEEKDAYS[t.wday], t.day, MONTHS[t.month])
 	local start = #lines
 	DailyTax(add)
 	DailyLoans(add)
@@ -1951,14 +1984,20 @@ local function DailyText(prev)
 		add(" ")
 		add("|cff808080Nyheterna gäller sedan " .. Day(prev.at) .. date(" %H:%M", prev.at) .. ".|r")
 	end
-	return table.concat(lines, "\n"), levels
+	return greeting, table.concat(lines, "\n"), levels
 end
 
 local function ShowDaily(prev)
 	if not daily then
 		daily = Statskontoret.Window("GildepanelDaily", "Dagens sammanfattning", DAILY_W, 200)
+		-- The greeting sits beside the portrait, the rest in the inset.
+		daily.greeting = daily:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		daily.greeting:SetPoint("TOPLEFT", 64, -34)
+		daily.greeting:SetPoint("RIGHT", -16, 0)
+		daily.greeting:SetJustifyH("LEFT")
+		daily.greeting:SetWordWrap(false)
 		daily.text = daily:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		daily.text:SetPoint("TOPLEFT", 24, -36)
+		daily.text:SetPoint("TOPLEFT", 24, -72)
 		daily.text:SetWidth(DAILY_W - 48)
 		daily.text:SetJustifyH("LEFT")
 		daily.text:SetJustifyV("TOP")
@@ -1969,9 +2008,10 @@ local function ShowDaily(prev)
 		daily.ok:SetText("Stäng")
 		daily.ok:SetScript("OnClick", function() daily:Hide() end)
 	end
-	local text, levels = DailyText(prev)
+	local greeting, text, levels = DailyText(prev)
+	daily.greeting:SetText(greeting)
 	daily.text:SetText(text)
-	daily:SetHeight(math.max(160, daily.text:GetStringHeight() + 84))
+	daily:SetHeight(math.max(160, daily.text:GetStringHeight() + 120))
 	daily:Show()
 	return levels
 end
