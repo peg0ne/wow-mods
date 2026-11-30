@@ -1600,7 +1600,7 @@ local function Celebrate(paid, before, after)
 	b.title:SetText(big and "SKULDEN ÄR BETALD!" or "SKATTEN ÄR BETALD!")
 	local sub = Money(paid)
 	if big then
-		sub = sub .. "   " .. STANDING_NAMES[before] .. " → " .. STANDING_NAMES.good .. "\n|cffffffffVälkommen tillbaka in i värmen!|r"
+		sub = sub .. "   " .. STANDING_NAMES[before] .. " till " .. STANDING_NAMES.good .. "\n|cffffffffVälkommen tillbaka in i värmen!|r"
 	else
 		sub = sub .. "\n|cffffffff" .. CHEERS[math.random(#CHEERS)] .. "|r"
 	end
@@ -1884,7 +1884,7 @@ local function DailyGuild(add, levels, prev)
 		if not was then
 			table.insert(joined, name)
 		elseif level > was and was > 0 then
-			table.insert(ups, format("%s %d→%d", name, was, level))
+			table.insert(ups, format("%s %d–%d", name, was, level))
 		end
 	end
 	for name in pairs(prev.levels) do
@@ -1938,24 +1938,52 @@ end
 
 local function DailyNews(add, prev)
 	if not (prev and prev.at) then return end
+	local obituaries = {}   -- death ids listed under Dödsannonser
 	local d = DodsannonserDB
 	if type(d) == "table" and type(d.recent) == "table" then
 		local hits = Newest(d.recent, prev.at)
 		if #hits > 0 then
+			-- The same death line again (the same one dying to the same
+			-- killer in the same zone) is one line with a count.
+			local groups, byLine = {}, {}
+			for _, hit in ipairs(hits) do
+				if hit.id then obituaries[hit.id] = true end
+				local line = DeathLine(hit)
+				local g = byLine[line]
+				if g then
+					g.count = g.count + 1
+				else
+					g = { line = line, count = 1 }
+					byLine[line] = g
+					table.insert(groups, g)
+				end
+			end
 			add(" ")
 			add(format("|cffffd100Dödsannonser:|r %d sedan sist", #hits))
-			for i = 1, math.min(#hits, 5) do add("   |cffd8d8d8" .. DeathLine(hits[i]) .. "|r") end
-			if #hits > 5 then add(format("   |cff808080och %d till (/dodsannons)|r", #hits - 5)) end
+			for i = 1, math.min(#groups, 5) do
+				local g = groups[i]
+				local times = g.count > 1 and format(" |cff808080(%d gånger)|r", g.count) or ""
+				add("   |cffd8d8d8" .. g.line .. "|r" .. times)
+			end
+			if #groups > 5 then add(format("   |cff808080och fler (/dodsannons)|r")) end
 		end
 	end
 	local p = PolisenDB
 	if type(p) == "table" and type(p.incidents) == "table" then
 		local hits = Newest(p.incidents, prev.at)
 		if #hits > 0 then
+			-- A report is the same death as an obituary above (they share
+			-- the death's id), so list only the ones not already shown.
+			local rest = {}
+			for _, inc in ipairs(hits) do
+				if not (inc.id and obituaries[inc.id]) then table.insert(rest, inc) end
+			end
 			add(" ")
-			add(format("|cffffd100Polisen:|r %d %s", #hits, #hits == 1 and "ny anmälning" or "nya anmälningar"))
-			for i = 1, math.min(#hits, 3) do
-				local inc = hits[i]
+			local head = format("|cffffd100Polisen:|r %d %s", #hits, #hits == 1 and "ny anmälning" or "nya anmälningar")
+			if #rest == 0 then head = head .. " |cff808080(dödsfallen ovan)|r" end
+			add(head)
+			for i = 1, math.min(#rest, 3) do
+				local inc = rest[i]
 				local zone = (inc.zone and inc.zone ~= "") and (" i " .. inc.zone) or ""
 				add(format("   %s dödades av %s%s", tostring(inc.victim or "?"), tostring(inc.suspect or "?"), zone))
 			end
@@ -1984,7 +2012,45 @@ local function DailyText(prev)
 		add(" ")
 		add("|cff808080Nyheterna gäller sedan " .. Day(prev.at) .. date(" %H:%M", prev.at) .. ".|r")
 	end
-	return greeting, table.concat(lines, "\n"), levels
+	return greeting, lines, levels
+end
+
+local DAILY_INDENT, DAILY_GAP, DAILY_BLANK = 14, 3, 9
+
+-- Each line in a string of its own, so a long one wraps under its own
+-- start: a line beginning with three spaces is indented, " " is a gap.
+-- Returns the height used.
+local function LayoutDaily(lines)
+	daily.rows = daily.rows or {}
+	local y, n = 0, 0
+	local gap = 0
+	for _, line in ipairs(lines) do
+		if line == " " then
+			gap = DAILY_BLANK
+		else
+			n = n + 1
+			local row = daily.rows[n]
+			if not row then
+				row = daily:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+				row:SetJustifyH("LEFT")
+				row:SetJustifyV("TOP")
+				row:SetSpacing(2)
+				daily.rows[n] = row
+			end
+			local indent = line:sub(1, 3) == "   " and DAILY_INDENT or 0
+			if indent > 0 then line = line:sub(4) end
+			if n > 1 then y = y + math.max(gap, DAILY_GAP) end
+			gap = 0
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 24 + indent, -72 - y)
+			row:SetWidth(DAILY_W - 48 - indent)
+			row:SetText(line)
+			row:Show()
+			y = y + row:GetStringHeight()
+		end
+	end
+	for i = n + 1, #daily.rows do daily.rows[i]:Hide() end
+	return y
 end
 
 local function ShowDaily(prev)
@@ -1996,22 +2062,15 @@ local function ShowDaily(prev)
 		daily.greeting:SetPoint("RIGHT", -16, 0)
 		daily.greeting:SetJustifyH("LEFT")
 		daily.greeting:SetWordWrap(false)
-		daily.text = daily:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		daily.text:SetPoint("TOPLEFT", 24, -72)
-		daily.text:SetWidth(DAILY_W - 48)
-		daily.text:SetJustifyH("LEFT")
-		daily.text:SetJustifyV("TOP")
-		daily.text:SetSpacing(3)
 		daily.ok = CreateFrame("Button", nil, daily, "UIPanelButtonTemplate")
 		daily.ok:SetSize(90, 22)
 		daily.ok:SetPoint("BOTTOMRIGHT", -14, 8)
 		daily.ok:SetText("Stäng")
 		daily.ok:SetScript("OnClick", function() daily:Hide() end)
 	end
-	local greeting, text, levels = DailyText(prev)
+	local greeting, lines, levels = DailyText(prev)
 	daily.greeting:SetText(greeting)
-	daily.text:SetText(text)
-	daily:SetHeight(math.max(160, daily.text:GetStringHeight() + 120))
+	daily:SetHeight(math.max(160, LayoutDaily(lines) + 120))
 	daily:Show()
 	return levels
 end
