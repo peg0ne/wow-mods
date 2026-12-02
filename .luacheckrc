@@ -42,7 +42,7 @@ read_globals = {
 	"COMBATLOG_OBJECT_TYPE_PET", "COMBATLOG_OBJECT_TYPE_PLAYER", "COMBATLOG_XPGAIN_FIRSTPERSON",
 	"C_AddOns", "C_CVar", "C_ChatInfo", "C_Container", "C_DeathRecap", "C_EventUtils", "C_GossipInfo",
 	"C_GuildInfo", "C_Item", "C_Map", "C_Minimap", "C_Console", "ConsoleGetAllCommands", "C_NamePlate", "UnitCanAttack", "C_PartyInfo", "C_QuestLog", "C_Spell",
-	"C_SuperTrack", "C_Timer", "GetCameraZoom", "IsMouseButtonDown", "UnitPosition", "C_Navigation", "UiMapPoint", "C_TradeSkillUI", "C_XMLUtil", "CanMerchantRepair",
+	"C_SuperTrack", "C_SpellBook", "IsPlayerSpell", "IsSpellKnown", "GetNumSkillLines", "GetSkillLineInfo", "C_Timer", "GetCameraZoom", "IsMouseButtonDown", "UnitPosition", "C_Navigation", "UiMapPoint", "C_TradeSkillUI", "C_XMLUtil", "CanMerchantRepair",
 	"ChatEdit_GetActiveWindow", "ChatFrame_AddMessageEventFilter", "ChatFrame_SendTell",
 	"ChatTypeInfo", "CompleteQuest", "CreateFrame", "CreateVector2D", "DEFAULT_CHAT_FRAME",
 	"DeathRecap_GetEvents", "Enum", "FauxScrollFrame_GetOffset", "GameTooltip", "GetActiveTitle",

@@ -70,10 +70,26 @@ local skills, skillsAt = {}, -1
 
 -- Lockpicking isn't a profession, so GetProfessions doesn't list it: it
 -- is a skill line of its own (633), read from the skills list or, where
--- the client has it, the trade skill API. nil when you don't have it.
+-- the client has it, the trade skill API, else guessed from Pick Lock.
+-- nil when you don't have it.
 local LOCKPICKING_LINE = 633
 
+local PICK_LOCK = 1804
+
+local function KnowsPickLock()
+	local checks = { IsPlayerSpell, C_SpellBook and C_SpellBook.IsSpellKnown, IsSpellKnown }
+	for i = 1, 3 do
+		if checks[i] then
+			local ok, known = pcall(checks[i], PICK_LOCK)
+			if ok and known == true then return true end
+		end
+	end
+	local _, class = UnitClass("player")
+	return class == "ROGUE"
+end
+
 local function LockSkill()
+	ns.lockGuessed = false
 	if GetNumSkillLines and GetSkillLineInfo then
 		for i = 1, GetNumSkillLines() do
 			local ok, name, header, _, rank, temp, modifier = pcall(GetSkillLineInfo, i)
@@ -88,6 +104,14 @@ local function LockSkill()
 		if ok and type(info) == "table" and (info.maxSkillLevel or 0) > 0 then
 			return (info.skillLevel or 0) + (info.skillModifier or 0)
 		end
+	end
+	-- Forever's client has neither (no GetSkillLineInfo, and the trade
+	-- skill API doesn't list Lockpicking), so footlockers went unshown. Who
+	-- knows Pick Lock gets level x 5, Lockpicking's cap: a guess, which
+	-- NeedText says.
+	if KnowsPickLock() then
+		ns.lockGuessed = true
+		return (tonumber(UnitLevel("player")) or 1) * 5
 	end
 end
 
@@ -148,8 +172,9 @@ function ns.NeedText(kind, need)
 	local have = ns.Skill(kind)
 	local what = kind == ns.HERB and "örtkunskap" or kind == ns.LOCK and "låsdyrkning" or "gruvbrytning"
 	if not have then return "Kräver " .. what .. (need and (" " .. need) or "") .. " (du har den inte)" end
-	if not need then return string.format("Du har %s %d", what, have) end
-	return string.format("Kräver %s %d (du har %d)", what, need, have)
+	local about = kind == ns.LOCK and ns.lockGuessed and "ungefär " or ""
+	if not need then return string.format("Du har %s %s%d", what, about, have) end
+	return string.format("Kräver %s %d (du har %s%d)", what, need, about, have)
 end
 
 -- Whether a kind's nodes are shown at all (pins and glow): your own
