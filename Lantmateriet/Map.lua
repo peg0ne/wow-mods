@@ -47,6 +47,15 @@ local function Shown(node)
 	return kind and ns.ShowKind(kind)
 end
 
+-- On the world map each kind can be switched off on its own (0.3.3:
+-- db.mapHerb, db.mapOre, db.mapLock; /lm karta ört, malm, lås).
+local MAP_KEY = { [ns.HERB] = "mapHerb", [ns.ORE] = "mapOre", [ns.LOCK] = "mapLock" }
+
+local function ShownOnMap(node)
+	local kind = ns.NodeInfo(node.name)
+	return kind and ns.ShowKind(kind) and ns.db[MAP_KEY[kind]] ~= false
+end
+
 ---------------------------------------------------------------------------
 -- World map.
 
@@ -122,7 +131,7 @@ local function RefreshMap()
 			if not stitched then minX, maxX, minY, maxY = Rect(map, viewed) end
 			for _, node in ipairs((stitched or minX) and list or {}) do
 				if n >= MAX_MAP_PINS then break end
-				if Shown(node) then
+				if ShownOnMap(node) then
 					local px, py
 					if stitched then
 						px, py = StitchedSpot(map, node.x, node.y, viewed)
