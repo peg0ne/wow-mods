@@ -14,7 +14,6 @@
 
 local ADDON = ...
 local PREFIX = "POSTNORD"
-local GUILD = "offentlig sekt"
 local GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the old name until the rename has settled
 
 local db
