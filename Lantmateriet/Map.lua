@@ -265,6 +265,12 @@ local MARK_NEAR = 6      -- closer than this the glow takes over
 local EMPTY_SIDE = 4     -- yards a saved spot may lie off your line of sight (it is where you stood)
 local EMPTY_ANGLE = math.rad(40)  -- and never wider than this
 local EMPTY_CHECKS = 3   -- half-second checks in a row
+-- A saved spot is where its finder stood, a few yards from the node
+-- itself, so standing where the node was you may have the spot beside or
+-- behind you (0.3.2: such spots were never found empty). This close,
+-- facing doesn't count, and it takes longer, so walking past isn't enough.
+local AT_SPOT = 5
+local AT_SPOT_CHECKS = 5
 
 local emptyChecks = setmetatable({}, { __mode = "k" })
 local target         -- the node our waypoint is on
@@ -283,11 +289,18 @@ local function SoftReach()
 	return math.min(tonumber(ok2 and r) or 15, 40)
 end
 
+-- Why the last check of the marked node came out as it did, for /lm test.
+local why
+
 -- A known spot within the soft target's reach: up (the soft target names
--- it) or, when you face it and the soft target finds nothing, empty.
-local function CheckReach(map, node, east, north, d, reach)
+-- it) or, when you face it (or stand at it) and the soft target finds
+-- nothing, empty.
+local function CheckReach(map, node, east, north, d, reach, marked)
+	local function Why(text)
+		if marked then why = string.format("%d yd: %s", math.floor(d + 0.5), text) end
+	end
 	local facing = GetPlayerFacing and GetPlayerFacing()
-	if not facing then return end
+	if not facing then Why("spelet säger inte vart du tittar") return end
 	local ahead = -east * math.sin(facing) + north * math.cos(facing)
 	local angle = d > 1 and math.acos(math.max(-1, math.min(1, ahead / d))) or 0
 	local allowed = math.min(EMPTY_ANGLE, math.max(math.rad(12), math.asin(math.min(1, EMPTY_SIDE / math.max(d, 1)))))
@@ -296,17 +309,43 @@ local function CheckReach(map, node, east, north, d, reach)
 		if angle <= EMPTY_ANGLE then
 			emptyChecks[node] = nil
 			ns.MarkSeen(node)
+			Why("syns, den finns kvar")
 		end
 		return
 	end
 	-- Something else in front (it may stand before the node): no telling.
-	if soft or d > reach - 2 then emptyChecks[node] = nil return end
-	if angle > allowed then emptyChecks[node] = nil return end
-	emptyChecks[node] = (emptyChecks[node] or 0) + 1
-	if emptyChecks[node] >= EMPTY_CHECKS then
+	if soft then emptyChecks[node] = nil Why("du har " .. soft .. " framför dig") return end
+	if d > reach - 2 then emptyChecks[node] = nil Why("utanför räckvidden (" .. reach .. " yd)") return end
+	local atSpot = d <= AT_SPOT
+	if not atSpot and angle > allowed then
 		emptyChecks[node] = nil
-		ns.MarkGone(map, node)
+		Why(string.format("du tittar %d grader bredvid (högst %d)", math.deg(angle), math.deg(allowed)))
+		return
 	end
+	local needed = atSpot and AT_SPOT_CHECKS or EMPTY_CHECKS
+	emptyChecks[node] = (emptyChecks[node] or 0) + 1
+	Why(string.format("ser tom ut, %d av %d", emptyChecks[node], needed))
+	if emptyChecks[node] >= needed then
+		emptyChecks[node] = nil
+		ns.MarkGone(map, node, nil, nil, true)
+		Why("tom, hoppas över i " .. math.floor(ns.GONE_SECONDS / 60) .. " minuter")
+	end
+end
+
+-- Why the soft target can't be used just now.
+local function NoReach()
+	if not ns.db.skipEmpty then return "/lm tomma är av" end
+	if IsMounted and IsMounted() then return "du rider" end
+	if UnitAffectingCombat("player") then return "du är i strid" end
+	if UnitIsDeadOrGhost("player") then return "du är död" end
+	return "det mjuka målet är av (/lm glöd)"
+end
+
+-- For /lm test: the marked node and how its last check went.
+function ns.MarkerStatus()
+	if not ns.db.marker then return "markören är av." end
+	if not target then return "markören står inte på någon nod." end
+	return "markören på " .. target.name .. (ns.IsGone(target) and " (tom eller plockad)" or "") .. ", " .. (why or "för långt bort för att kollas") .. "."
 end
 
 local function Available()
@@ -394,12 +433,13 @@ local function Pick()
 	if not db.navOurs and TrackingAnything() then HideMark() return end
 	local best, bestD
 	local reach = db.skipEmpty and SoftReach()
+	why = not reach and NoReach() or nil
 	for _, node in ipairs(list) do
 		local kind, need = ns.NodeInfo(node.name)
 		if kind and ns.ShowKind(kind) and ns.CanGather(ns.Status(kind, need)) then
 			local east, north = (node.x - x) * w, (y - node.y) * h
 			local d = math.sqrt(east * east + north * north)
-			if reach and d <= reach then CheckReach(map, node, east, north, d, reach) end
+			if reach and d <= reach then CheckReach(map, node, east, north, d, reach, node == target) end
 			if d <= MARK_YARDS and not ns.IsGone(node) and (not bestD or d < bestD) then best, bestD = node, d end
 		end
 	end

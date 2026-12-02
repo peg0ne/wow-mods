@@ -296,37 +296,43 @@ function ns.AddNode(map, x, y, name, t, by, mine, z)
 end
 
 -- A node is gone (gathered, or seen empty) at t, and back when seen
--- again. The markers leave a gone node out for ns.GONE_SECONDS, a
+-- again. The markers leave a gone node out for ns.GONE_SECONDS, a picked
 -- footlocker for ns.LOCK_GONE_SECONDS: they come back within minutes, and
--- one not back yet is found empty when you face its spot (/lm tomma).
+-- one not back yet is found empty when you face its spot (/lm tomma). A
+-- spot found empty (n.empty, 0.3.2) waits the full ns.GONE_SECONDS for
+-- every kind: with 2 minutes the marker kept going back to empty
+-- footlocker spots.
 ns.GONE_SECONDS = 15 * 60
 ns.LOCK_GONE_SECONDS = 2 * 60
 
 function ns.IsGone(n)
 	if not n.gone then return false end
-	local wait = ns.IsLockName(n.name) and ns.LOCK_GONE_SECONDS or ns.GONE_SECONDS
+	local wait = ns.IsLockName(n.name) and not n.empty and ns.LOCK_GONE_SECONDS or ns.GONE_SECONDS
 	return GetServerTime() - n.gone < wait
 end
 
 local ShareGone
 
-function ns.MarkGone(map, n, t, quiet)
+-- empty: found empty, not gathered.
+function ns.MarkGone(map, n, t, quiet, empty)
 	t = t or GetServerTime()
 	if ns.IsGone(n) then return end
 	-- From the guild: not when we have seen it there since.
 	if quiet and n.seen and n.seen > t then return end
 	n.gone = t
+	n.empty = empty or nil
 	if not quiet and ShareGone then ShareGone(map, n) end
 end
 
--- Seen there. Not right after it went: a gathered herb stays while you
--- loot it, and a vein through all its pulls.
+-- Seen there. Not right after it was gathered: a gathered herb stays
+-- while you loot it, and a vein through all its pulls. A spot only found
+-- empty is up again at once (the check may have been wrong).
 local LINGER = 60
 
 function ns.MarkSeen(n)
 	local now = GetServerTime()
-	if n.gone and now - n.gone < LINGER then return end
-	n.gone = nil
+	if n.gone and not n.empty and now - n.gone < LINGER then return end
+	n.gone, n.empty = nil, nil
 	n.seen = now
 end
 
