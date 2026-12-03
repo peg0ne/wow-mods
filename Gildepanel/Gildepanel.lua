@@ -1057,6 +1057,7 @@ local SETTINGS = {
 			tip = "Eviscerate, Slice and Dice, Rupture, Ferocious Bite och de andra, på spelets egna aktionsfält." },
 		{ key = "target", label = "Målets porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "mål på", "mål av" } },
 		{ key = "player", label = "Mitt porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "spelare på", "spelare av" } },
+		{ key = "strength", label = "Styrka", default = 2, under = "on", steps = { 1, 3, "SAKERHETSPOLISEN", "styrka" } },
 	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {
 		{ key = "warn", label = "Förvarna innan skatteställningen sjunker", default = true },
@@ -1143,6 +1144,20 @@ local function RefreshHub()
 		row.header:SetText(row.group.title .. (loaded and "" or "  |cff808080(inte på)|r"))
 		local on = {}
 		for _, cb in ipairs(row.boxes) do on[cb.item.key] = loaded and SettingValue(row.group, cb.item) end
+		for _, sl in ipairs(row.sliders) do
+			local t = _G[row.group.db]
+			local v = loaded and type(t) == "table" and tonumber(t[sl.item.key]) or sl.item.default or sl.item.steps[1]
+			local usable = loaded and (not sl.item.under or on[sl.item.under]) and true or false
+			sl.setting = true
+			sl:SetValue(v)
+			sl.setting = false
+			sl.shown = v
+			sl.number:SetText(v)
+			sl.usable = usable
+			sl:EnableMouse(usable)
+			sl:SetAlpha(usable and 1 or 0.4)
+			sl.label:SetTextColor(usable and 1 or 0.5, usable and 1 or 0.5, usable and 1 or 0.5)
+		end
 		for _, cb in ipairs(row.boxes) do
 			local usable = loaded and (not cb.item.under or on[cb.item.under])
 			cb:SetChecked(on[cb.item.key])
@@ -1365,7 +1380,7 @@ local function BuildHub()
 				x, gy = PAD + colW, startY
 			end
 			used = used + h
-			local row = { group = group, boxes = {} }
+			local row = { group = group, boxes = {}, sliders = {} }
 			row.header = Text(pg, "GameFontNormalSmall", "TOPLEFT", x, gy)
 			local rule = pg:CreateTexture(nil, "ARTWORK")
 			SetColor(rule, 1, 0.82, 0, 0.15)
@@ -1374,6 +1389,43 @@ local function BuildHub()
 			rule:SetWidth(colW - 16)
 			gy = gy - 18
 			for _, item in ipairs(group.items) do
+			if item.steps then
+				-- { lowest, highest, slash key, command }: a small slider that
+				-- runs "/command value" when it lands on a new step.
+				local label = Text(pg, "GameFontHighlightSmall", "TOPLEFT", x + 8 + (item.under and 18 or 0), gy - 2)
+				label:SetText(item.label)
+				local sl = CreateFrame("Slider", nil, pg)
+				sl:SetOrientation("HORIZONTAL")
+				sl:SetSize(70, 12)
+				sl:SetPoint("LEFT", label, "RIGHT", 10, 0)
+				sl:SetMinMaxValues(item.steps[1], item.steps[2])
+				sl:SetValueStep(1)
+				if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+				sl:EnableMouseWheel(true)
+				local bar = sl:CreateTexture(nil, "BACKGROUND")
+				SetColor(bar, 1, 1, 1, 0.12)
+				bar:SetPoint("LEFT")
+				bar:SetPoint("RIGHT")
+				bar:SetHeight(4)
+				local knob = sl:CreateTexture(nil, "OVERLAY")
+				SetColor(knob, 1, 0.82, 0, 1)
+				knob:SetSize(8, 12)
+				sl:SetThumbTexture(knob)
+				sl.number = Text(pg, "GameFontHighlightSmall", "LEFT", sl, "RIGHT", 6, 0)
+				sl.label, sl.item = label, item
+				sl:SetScript("OnValueChanged", function(self, value)
+					value = math.floor(value + 0.5)
+					self.number:SetText(value)
+					if self.setting or value == self.shown then return end
+					self.shown = value
+					RunSlash(item.steps[3], item.steps[4] .. " " .. value, group.title)
+				end)
+				sl:SetScript("OnMouseWheel", function(self, delta)
+					if self.usable then self:SetValue(self:GetValue() + delta) end
+				end)
+				table.insert(row.sliders, sl)
+				gy = gy - 20
+			else
 				local cb = CreateFrame("CheckButton", nil, pg, "UICheckButtonTemplate")
 				cb:SetSize(22, 22)
 				cb:SetPoint("TOPLEFT", x + 4 + (item.under and 18 or 0), gy + 3)
@@ -1411,6 +1463,7 @@ local function BuildHub()
 				end)
 				table.insert(row.boxes, cb)
 				gy = gy - 20
+			end
 			end
 			gy = gy - 8
 			low = math.min(low, gy)

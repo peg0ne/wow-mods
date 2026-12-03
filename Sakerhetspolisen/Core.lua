@@ -320,7 +320,11 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 			for _, g in pairs(glows) do if g then ApplyStrength(g) end end
 		for _, g in pairs(buttonGlows) do ApplyStrength(g) end
 		end
-		Print("styrka " .. db.strength .. " av 3 (/sapo styrka 1, 2 eller 3; /sapo test visar den).")
+		-- Show what it looks like now.
+		testUntil = GetTime() + 5
+		C_Timer.After(5.05, Update)
+		ScanButtons()
+		Print("styrka " .. db.strength .. " av 3 (/sapo styrka 1, 2 eller 3), visas i 5 sekunder.")
 	elseif msg == "test" then
 		testUntil = GetTime() + 5
 		C_Timer.After(5.05, Update)
