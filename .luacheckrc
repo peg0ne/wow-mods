@@ -31,7 +31,7 @@ globals = {
 -- clients (see "The Forever client" in README.md).
 read_globals = {
 	-- Combo points and the unit frames (Säkerhetspolisen).
-	"UnitPower", "UnitPowerMax", "GetComboPoints", "PlayerFrame", "TargetFrame",
+	"UnitPower", "UnitPowerMax", "GetComboPoints", "PlayerFrame", "TargetFrame", "GetActionInfo", "GetMacroSpell",
 	-- The tabard vendor's window (Statsheraldikern).
 	"TabardFrame", "TabardModel", "TabardFrameAcceptButton", "TabardFrame_UpdateTextures", "GetTabardCreationCost",
 	"HideUIPanel", "GetCoinTextureString", "C_CurrencyInfo", "IsGuildLeader",

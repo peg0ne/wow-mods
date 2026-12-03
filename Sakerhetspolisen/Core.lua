@@ -1,13 +1,14 @@
 -- Säkerhetspolisen: keeps an eye on your combo points. When you have as many
--- as you can hold, the target's portrait (where Classic's frame shows them)
--- glows and pulses, so the finisher is hard to miss. Your own portrait can
--- glow too: each has its own switch (/sapo mål, /sapo spelare).
+-- as you can hold, your finishers on the action bars (Eviscerate, Slice and
+-- Dice, Ferocious Bite, ...) glow and pulse, so the finisher is hard to miss.
+-- The target's and your own portrait can glow too, each with its own switch
+-- (/sapo knappar, /sapo mål, /sapo spelare).
 --
 -- Forever runs a retail engine, where combo points are the player's power
 -- (UnitPower "player", ComboPoints) and UNIT_POWER_FREQUENT says when they
 -- change; GetComboPoints("player", "target") is read too, for a client that
--- keeps them on the target. The glow is our own frame, a child of the unit
--- frame (so it hides with it), and never touches Blizzard's frames.
+-- keeps them on the target. The glow is our own frame, a child of the button
+-- or unit frame (so it hides with it); Blizzard's frames are only read.
 
 local ADDON = ...
 
@@ -54,6 +55,72 @@ local function Portrait(which)
 	return TargetFrame, (TargetFrame and TargetFrame.portrait) or _G.TargetFramePortrait
 end
 
+-- Finishers, by a spell ID of each (any rank: the name is what counts, so
+-- every rank matches) and by English name for a client that lacks the ID.
+local FINISHER_IDS = {
+	2098, 5171, 1943, 408, 8647, -- Eviscerate, Slice and Dice, Rupture, Kidney Shot, Expose Armor
+	32645, 399963, 26679,       -- Envenom (TBC, Season of Discovery), Deadly Throw
+	22568, 1079, 22570, 52610, 407988, -- Ferocious Bite, Rip, Maim, Savage Roar (Wrath, SoD)
+}
+local FINISHER_NAMES = {
+	"Eviscerate", "Slice and Dice", "Rupture", "Kidney Shot", "Expose Armor", "Envenom",
+	"Deadly Throw", "Ferocious Bite", "Rip", "Maim", "Savage Roar",
+}
+
+local function SpellName(id)
+	if not id then return nil end
+	if C_Spell and C_Spell.GetSpellName then
+		local ok, name = pcall(C_Spell.GetSpellName, id)
+		if ok and type(name) == "string" then return name end
+	end
+	if C_Spell and C_Spell.GetSpellInfo then
+		local ok, info = pcall(C_Spell.GetSpellInfo, id)
+		if ok and type(info) == "table" and type(info.name) == "string" then return info.name end
+	end
+end
+
+local finisherNames     -- name -> true, built on first use (spell data loads late)
+local function IsFinisherName(name)
+	if not finisherNames then
+		finisherNames = {}
+		for _, n in ipairs(FINISHER_NAMES) do finisherNames[n] = true end
+		for _, id in ipairs(FINISHER_IDS) do
+			local n = SpellName(id)
+			if n then finisherNames[n] = true end
+		end
+	end
+	return name and finisherNames[name] or false
+end
+
+-- The spell an action slot casts: a spell, or a macro's spell.
+local function SlotSpellName(slot)
+	if not slot or not GetActionInfo then return nil end
+	local ok, kind, id = pcall(GetActionInfo, slot)
+	if not ok then return nil end
+	if kind == "macro" and GetMacroSpell then
+		local okM, spell = pcall(GetMacroSpell, id)
+		id = okM and spell or nil
+	elseif kind ~= "spell" then
+		return nil
+	end
+	if Number(id) then return SpellName(id) end
+end
+
+-- The game's action bars (third-party bars aren't looked at).
+local BARS = {
+	"ActionButton", "BonusActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
+	"MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button",
+}
+
+local function ButtonSlot(button)
+	local slot = Number(button.action)
+	if slot then return slot end
+	if button.CalculateAction then
+		local ok, v = pcall(button.CalculateAction, button)
+		if ok then return Number(v) end
+	end
+end
+
 local SOFT = "Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64"
 local RING = "Interface\\Buttons\\UI-ActionButton-Border"
 
@@ -79,35 +146,37 @@ local function ApplyStrength(g)
 	end
 end
 
-local function Glow(which)
-	if glows[which] ~= nil then return glows[which] or nil end
-	local unitFrame, portrait = Portrait(which)
-	if not unitFrame or not portrait then
-		glows[which] = false
-		return nil
-	end
-	local size = math.max(portrait:GetWidth() or 64, 40)
-	local g = CreateFrame("Frame", nil, unitFrame)
-	g:SetPoint("CENTER", portrait, "CENTER")
+-- A glow frame on a parent, centered on anchor. Portraits get a wide halo,
+-- a ring at the edge and a bright core; buttons a tighter ring and halo.
+local function Build(parent, anchor, size, button)
+	local g = CreateFrame("Frame", nil, parent)
+	g:SetPoint("CENTER", anchor, "CENTER")
 	g:SetSize(size, size)
-	g:SetFrameStrata(unitFrame:GetFrameStrata())
-	g:SetFrameLevel(unitFrame:GetFrameLevel() + 10)
-	-- A wide halo, a glowing ring at the portrait's edge and a bright core,
-	-- all above the frame's border art.
+	g:SetFrameStrata(parent:GetFrameStrata())
+	g:SetFrameLevel(parent:GetFrameLevel() + 10)
 	g.layers = {}
 	local function Add(step, layer, file, scale, alpha)
 		local t = Layer(g, layer, file, size * scale, alpha)
 		t.step = step
 		table.insert(g.layers, t)
 	end
-	Add(1, "BACKGROUND", SOFT, 2.4, 1)
-	Add(1, "BORDER", RING, 1.95, 1)
-	Add(1, "ARTWORK", SOFT, 1.5, 0.8)
-	Add(2, "BACKGROUND", SOFT, 2.2, 1)
-	Add(2, "BORDER", RING, 1.95, 1)
-	Add(2, "ARTWORK", SOFT, 1.4, 0.8)
-	Add(3, "BACKGROUND", SOFT, 2.6, 1)
-	Add(3, "ARTWORK", SOFT, 1.3, 1)
+	if button then
+		Add(1, "BACKGROUND", SOFT, 2.0, 0.8)
+		Add(1, "BORDER", RING, 1.8, 1)
+		Add(2, "BORDER", RING, 1.8, 1)
+		Add(2, "ARTWORK", SOFT, 1.3, 0.5)
+		Add(3, "BACKGROUND", SOFT, 2.2, 1)
+		Add(3, "BORDER", RING, 1.85, 1)
+	else
+		Add(1, "BACKGROUND", SOFT, 2.4, 1)
+		Add(1, "BORDER", RING, 1.95, 1)
+		Add(1, "ARTWORK", SOFT, 1.5, 0.8)
+		Add(2, "BACKGROUND", SOFT, 2.2, 1)
+		Add(2, "BORDER", RING, 1.95, 1)
+		Add(2, "ARTWORK", SOFT, 1.4, 0.8)
+		Add(3, "BACKGROUND", SOFT, 2.6, 1)
+		Add(3, "ARTWORK", SOFT, 1.3, 1)
+	end
 	ApplyStrength(g)
 	g:Hide()
 
@@ -130,8 +199,41 @@ local function Glow(which)
 	g.pulse = pulse
 	g:SetScript("OnShow", function(self) self.pulse:Play() end)
 	g:SetScript("OnHide", function(self) self.pulse:Stop() end)
+	return g
+end
 
-	glows[which] = g
+local function Glow(which)
+	if glows[which] ~= nil then return glows[which] or nil end
+	local unitFrame, portrait = Portrait(which)
+	if not unitFrame or not portrait then
+		glows[which] = false
+		return nil
+	end
+	glows[which] = Build(unitFrame, portrait, math.max(portrait:GetWidth() or 64, 40))
+	return glows[which]
+end
+
+-- Buttons: which ones hold a finisher now (rescanned when the bars change:
+-- stealth and cat form swap the main bar's page).
+local buttonGlows = {}  -- button -> glow frame
+local finisherButtons = {}  -- button -> true
+
+local function ScanButtons()
+	wipe(finisherButtons)
+	for _, prefix in ipairs(BARS) do
+		for i = 1, 12 do
+			local b = _G[prefix .. i]
+			if b and IsFinisherName(SlotSpellName(ButtonSlot(b))) then finisherButtons[b] = true end
+		end
+	end
+end
+
+local function ButtonGlow(b)
+	local g = buttonGlows[b]
+	if not g then
+		g = Build(b, b, math.max(b:GetWidth() or 36, 20), true)
+		buttonGlows[b] = g
+	end
 	return g
 end
 
@@ -151,14 +253,34 @@ local function Update()
 	if GetTime() < testUntil then full = true end
 	SetShown("target", full and db.target and UnitExists("target"))
 	SetShown("player", full and db.player)
+	for b, g in pairs(buttonGlows) do
+		if not (full and db.buttons and finisherButtons[b]) then g:Hide() end
+	end
+	if full and db.buttons then
+		for b in pairs(finisherButtons) do ButtonGlow(b):Show() end
+	end
+end
+
+local scanQueued
+local function Rescan()
+	-- The game sets a button's slot in its own handler for the same event.
+	if scanQueued then return end
+	scanQueued = true
+	C_Timer.After(0, function()
+		scanQueued = nil
+		ScanButtons()
+		Update()
+	end)
 end
 
 -- Where the glow is, for chat.
 local function Where()
-	if db.target and db.player then return "båda porträtten" end
-	if db.target then return "målets porträtt" end
-	if db.player then return "ditt porträtt" end
-	return "inget porträtt (/sapo mål eller /sapo spelare)"
+	local parts = {}
+	if db.buttons then table.insert(parts, "avslutarna på aktionsfälten") end
+	if db.target then table.insert(parts, "målets porträtt") end
+	if db.player then table.insert(parts, "ditt porträtt") end
+	if #parts == 0 then return "ingenting (/sapo knappar, /sapo mål eller /sapo spelare)" end
+	return table.concat(parts, " och ")
 end
 
 -- "mål", "mål på", "mål av": the first toggles. Gildepanel sends the last two.
@@ -177,6 +299,8 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 	if msg == "på" or msg == "pa" or msg == "av" or msg == "" then
 		if msg == "" then db.on = not db.on else db.on = (msg ~= "av") end
 		Print(db.on and ("glöder på " .. Where() .. " vid fulla kombopoäng.") or "glöden är avstängd.")
+	elseif cmd == "knappar" or cmd == "avslutare" then
+		Switch("buttons", arg)
 	elseif cmd == "mål" or cmd == "mal" then
 		Switch("target", arg)
 	elseif cmd == "spelare" or cmd == "jag" then
@@ -189,16 +313,20 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 		if n and n >= 1 and n <= 3 then
 			db.strength = math.floor(n)
 			for _, g in pairs(glows) do if g then ApplyStrength(g) end end
+		for _, g in pairs(buttonGlows) do ApplyStrength(g) end
 		end
 		Print("styrka " .. db.strength .. " av 3 (/sapo styrka 1, 2 eller 3; /sapo test visar den).")
 	elseif msg == "test" then
 		testUntil = GetTime() + 5
 		C_Timer.After(5.05, Update)
+		ScanButtons()
 		local have, most = Points()
-		Print(string.format("visar glöden i 5 sekunder på %s. Kombopoäng nu: %d av %d.%s", Where(), have, most,
+		local count = 0
+		for _ in pairs(finisherButtons) do count = count + 1 end
+		Print(string.format("visar glöden i 5 sekunder på %s. Kombopoäng nu: %d av %d. Avslutare på aktionsfälten: %d.%s", Where(), have, most, count,
 			(db.target and not UnitExists("target")) and " Välj ett mål för att se den på målets porträtt." or ""))
 	else
-		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo mål och /sapo spelare slår på eller av glöden på målets och ditt porträtt, /sapo båda båda; /sapo styrka 1-3 hur stark den är; /sapo test visar den.")
+		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo knappar, /sapo mål och /sapo spelare slår på eller av glöden på avslutarna, målets och ditt porträtt, /sapo båda båda porträtten; /sapo styrka 1-3 hur stark den är; /sapo test visar den.")
 		return
 	end
 	Update()
@@ -218,13 +346,28 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		if db.player == nil then db.player = db.where == "player" or db.where == "both" end
 		db.where = nil
 		if not tonumber(db.strength) then db.strength = 2 end
+		-- 0.4 glows on the finishers; the target's portrait goes off once.
+		if not db.v4 then
+			db.v4 = true
+			db.buttons = true
+			db.target = false
+		end
 		self:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 		self:RegisterUnitEvent("UNIT_MAXPOWER", "player")
 		self:RegisterEvent("PLAYER_TARGET_CHANGED")
 		self:RegisterEvent("PLAYER_ENTERING_WORLD")
 		self:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
+		for _, e in ipairs({ "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+			"UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED" }) do
+			pcall(self.RegisterEvent, self, e)
+		end
 		return
 	end
 	if event:sub(1, 5) == "UNIT_" and arg1 ~= "player" then return end
-	Update()
+	if event == "SPELLS_CHANGED" then finisherNames = nil end
+	if event == "UNIT_POWER_FREQUENT" or event == "PLAYER_TARGET_CHANGED" then
+		Update()
+	else
+		Rescan()
+	end
 end)

@@ -1051,9 +1051,11 @@ local SETTINGS = {
 		{ key = "on", label = "Tid på nedkylningarna", default = true, slash = { "FROKENUR", "på", "av" } },
 	} },
 	{ addon = "Sakerhetspolisen", tab = "game", title = "Säkerhetspolisen", db = "SakerhetspolisenDB", items = {
-		{ key = "on", label = "Glöd på porträttet vid fulla kombopoäng", default = true, slash = { "SAKERHETSPOLISEN", "på", "av" },
+		{ key = "on", label = "Glöd vid fulla kombopoäng", default = true, slash = { "SAKERHETSPOLISEN", "på", "av" },
 			tip = "För rogues och druider i kattform. /sapo test visar glöden." },
-		{ key = "target", label = "Målets porträtt", default = true, under = "on", slash = { "SAKERHETSPOLISEN", "mål på", "mål av" } },
+		{ key = "buttons", label = "Avslutarna på aktionsfälten", default = true, under = "on", slash = { "SAKERHETSPOLISEN", "knappar på", "knappar av" },
+			tip = "Eviscerate, Slice and Dice, Rupture, Ferocious Bite och de andra, på spelets egna aktionsfält." },
+		{ key = "target", label = "Målets porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "mål på", "mål av" } },
 		{ key = "player", label = "Mitt porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "spelare på", "spelare av" } },
 	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {

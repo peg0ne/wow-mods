@@ -2,7 +2,7 @@
 ## Title: Säkerhetspolisen
 ## Category: Combat
 ## IconTexture: Interface\Icons\Ability_Rogue_Eviscerate
-## Notes: For rogues (and druids in cat form): a pulsing glow on the target's portrait when you have full combo points, so you see it's time for a finisher. /sapo for the commands.
-## Version: 0.3
+## Notes: For rogues (and druids in cat form): when you have full combo points, your finishers on the action bars glow and pulse (and, if you like, the target's or your own portrait), so you see it's time for a finisher. /sapo for the commands.
+## Version: 0.4
 ## SavedVariables: SakerhetspolisenDB
 Core.lua
