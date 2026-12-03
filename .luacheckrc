@@ -22,6 +22,7 @@ globals = {
 	"SkolverketDB", "SlashCmdList", "PTSDB", "SLASH_PTS1", "SLASH_PTS2", "RiksantikvarieambetetDB", "SLASH_RAA1", "SLASH_RAA2",
 	"LantmaterietDB", "SLASH_LANTMATERIET1", "SLASH_LANTMATERIET2",
 	"StatsheraldikernDB", "SLASH_STATSHERALDIKERN1", "SLASH_STATSHERALDIKERN2",
+	"SakerhetspolisenDB", "SLASH_SAKERHETSPOLISEN1", "SLASH_SAKERHETSPOLISEN2",
 	-- Opening the color picker sets its fields (Bolagsverket).
 	"ColorPickerFrame", "StaticPopupDialogs",
 }
@@ -29,6 +30,8 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
+	-- Combo points and the unit frames (Säkerhetspolisen).
+	"UnitPower", "UnitPowerMax", "GetComboPoints", "PlayerFrame", "TargetFrame",
 	-- The tabard vendor's window (Statsheraldikern).
 	"TabardFrame", "TabardModel", "TabardFrameAcceptButton", "TabardFrame_UpdateTextures", "GetTabardCreationCost",
 	"HideUIPanel", "GetCoinTextureString", "C_CurrencyInfo", "IsGuildLeader",

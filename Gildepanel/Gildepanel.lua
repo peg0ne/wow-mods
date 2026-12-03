@@ -1050,6 +1050,10 @@ local SETTINGS = {
 	{ addon = "FrokenUr", tab = "game", title = "Fröken Ur", db = "FrokenUrDB", items = {
 		{ key = "on", label = "Tid på nedkylningarna", default = true, slash = { "FROKENUR", "på", "av" } },
 	} },
+	{ addon = "Sakerhetspolisen", tab = "game", title = "Säkerhetspolisen", db = "SakerhetspolisenDB", items = {
+		{ key = "on", label = "Glöd på porträttet vid fulla kombopoäng", default = true, slash = { "SAKERHETSPOLISEN", "på", "av" },
+			tip = "För rogues och druider i kattform. /sapo spelare eller /sapo båda flyttar glöden, /sapo test visar den." },
+	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {
 		{ key = "warn", label = "Förvarna innan skatteställningen sjunker", default = true },
 		{ key = "celebrate", label = "Fira när du betalar skatt", default = true },

@@ -1,0 +1,174 @@
+-- Säkerhetspolisen: keeps an eye on your combo points. When you have as many
+-- as you can hold, the target's portrait (where Classic's frame shows them)
+-- glows and pulses, so the finisher is hard to miss. /sapo spelare puts the
+-- glow on your own portrait instead, /sapo båda on both.
+--
+-- Forever runs a retail engine, where combo points are the player's power
+-- (UnitPower "player", ComboPoints) and UNIT_POWER_FREQUENT says when they
+-- change; GetComboPoints("player", "target") is read too, for a client that
+-- keeps them on the target. The glow is our own frame, a child of the unit
+-- frame (so it hides with it), and never touches Blizzard's frames.
+
+local ADDON = ...
+
+local PULSE = 0.45          -- seconds from dim to bright
+local COLOR = { 1, 0.35, 0.1 }
+
+local db
+local glows = {}            -- "target"/"player" -> frame
+local testUntil = 0
+
+local function Print(text)
+	DEFAULT_CHAT_FRAME:AddMessage("|cffff7733Säkerhetspolisen:|r " .. text)
+end
+
+local function Number(v)
+	if issecretvalue and issecretvalue(v) then return nil end
+	if type(v) == "number" then return v end
+end
+
+local COMBO = Enum and Enum.PowerType and Enum.PowerType.ComboPoints or 4
+
+-- What you have now and the most you can have.
+local function Points()
+	local have, most = 0, 5
+	if UnitPower then
+		local ok, v = pcall(UnitPower, "player", COMBO)
+		have = ok and Number(v) or 0
+		local okMax, m = pcall(UnitPowerMax, "player", COMBO)
+		m = okMax and Number(m)
+		if m and m > 0 then most = m end
+	end
+	if GetComboPoints and UnitExists("target") then
+		local ok, v = pcall(GetComboPoints, "player", "target")
+		v = ok and Number(v)
+		if v and v > have then have = v end
+	end
+	return have, most
+end
+
+local function Portrait(which)
+	if which == "player" then
+		return PlayerFrame, (PlayerFrame and PlayerFrame.portrait) or _G.PlayerPortrait
+	end
+	return TargetFrame, (TargetFrame and TargetFrame.portrait) or _G.TargetFramePortrait
+end
+
+local function Layer(frame, layer, size, alpha)
+	local t = frame:CreateTexture(nil, layer)
+	-- The soft round glow Lantmäteriet also uses; the action button's
+	-- glow is the fallback for a client without it.
+	if not t:SetTexture("Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64") then
+		t:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	end
+	t:SetBlendMode("ADD")
+	t:SetVertexColor(COLOR[1], COLOR[2], COLOR[3])
+	t:SetPoint("CENTER")
+	t:SetSize(size, size)
+	t:SetAlpha(alpha)
+	return t
+end
+
+local function Glow(which)
+	if glows[which] ~= nil then return glows[which] or nil end
+	local unitFrame, portrait = Portrait(which)
+	if not unitFrame or not portrait then
+		glows[which] = false
+		return nil
+	end
+	local size = math.max(portrait:GetWidth() or 64, 40)
+	local g = CreateFrame("Frame", nil, unitFrame)
+	g:SetPoint("CENTER", portrait, "CENTER")
+	g:SetSize(size, size)
+	g:SetFrameStrata(unitFrame:GetFrameStrata())
+	g:SetFrameLevel(unitFrame:GetFrameLevel() + 5)
+	-- A wide halo around the portrait and a tighter, brighter core on it.
+	g.halo = Layer(g, "BACKGROUND", size * 1.8, 0.9)
+	g.core = Layer(g, "ARTWORK", size * 1.35, 0.6)
+	g:Hide()
+
+	local pulse = g:CreateAnimationGroup()
+	pulse:SetLooping("BOUNCE")
+	local fade = pulse:CreateAnimation("Alpha")
+	fade:SetFromAlpha(0.35)
+	fade:SetToAlpha(1)
+	fade:SetDuration(PULSE)
+	fade:SetSmoothing("IN_OUT")
+	g.pulse = pulse
+	g:SetScript("OnShow", function(self) self.pulse:Play() end)
+	g:SetScript("OnHide", function(self) self.pulse:Stop() end)
+
+	glows[which] = g
+	return g
+end
+
+local function SetShown(which, on)
+	local g = Glow(which)
+	if not g then return end
+	if on then g:Show() else g:Hide() end
+end
+
+local function Update()
+	if not db then return end
+	local full = false
+	if db.on then
+		local have, most = Points()
+		full = have > 0 and have >= most
+	end
+	if GetTime() < testUntil then full = true end
+	local where = db.where
+	SetShown("target", full and (where == "target" or where == "both") and UnitExists("target"))
+	SetShown("player", full and (where == "player" or where == "both"))
+end
+
+local WHERE_TEXT = { target = "målets porträtt", player = "ditt porträtt", both = "båda porträtten" }
+
+SLASH_SAKERHETSPOLISEN1 = "/sapo"
+SLASH_SAKERHETSPOLISEN2 = "/sakerhetspolisen"
+SlashCmdList.SAKERHETSPOLISEN = function(msg)
+	msg = strtrim(msg or ""):lower()
+	if msg == "på" or msg == "pa" or msg == "av" or msg == "" then
+		if msg == "" then db.on = not db.on else db.on = (msg ~= "av") end
+		Print(db.on and ("glöder på " .. WHERE_TEXT[db.where] .. " vid fulla kombopoäng.") or "glöden är avstängd.")
+	elseif msg == "mål" or msg == "mal" then
+		db.where = "target"
+		Print("glöden visas på " .. WHERE_TEXT.target .. ".")
+	elseif msg == "spelare" or msg == "jag" then
+		db.where = "player"
+		Print("glöden visas på " .. WHERE_TEXT.player .. ".")
+	elseif msg == "båda" or msg == "bada" then
+		db.where = "both"
+		Print("glöden visas på " .. WHERE_TEXT.both .. ".")
+	elseif msg == "test" then
+		testUntil = GetTime() + 5
+		C_Timer.After(5.05, Update)
+		local have, most = Points()
+		Print(string.format("visar glöden i 5 sekunder. Kombopoäng nu: %d av %d.%s", have, most,
+			(db.where == "target" and not UnitExists("target")) and " Välj ett mål för att se den på målets porträtt." or ""))
+	else
+		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo mål, /sapo spelare eller /sapo båda väljer porträtt; /sapo test visar den.")
+		return
+	end
+	Update()
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(self, event, arg1)
+	if event == "ADDON_LOADED" then
+		if arg1 ~= ADDON then return end
+		self:UnregisterEvent("ADDON_LOADED")
+		if type(SakerhetspolisenDB) ~= "table" then SakerhetspolisenDB = {} end
+		db = SakerhetspolisenDB
+		if db.on == nil then db.on = true end
+		if not WHERE_TEXT[db.where or ""] then db.where = "target" end
+		self:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
+		self:RegisterUnitEvent("UNIT_MAXPOWER", "player")
+		self:RegisterEvent("PLAYER_TARGET_CHANGED")
+		self:RegisterEvent("PLAYER_ENTERING_WORLD")
+		self:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
+		return
+	end
+	if event:sub(1, 5) == "UNIT_" and arg1 ~= "player" then return end
+	Update()
+end)
