@@ -1,7 +1,7 @@
 -- Säkerhetspolisen: keeps an eye on your combo points. When you have as many
 -- as you can hold, the target's portrait (where Classic's frame shows them)
--- glows and pulses, so the finisher is hard to miss. /sapo spelare puts the
--- glow on your own portrait instead, /sapo båda on both.
+-- glows and pulses, so the finisher is hard to miss. Your own portrait can
+-- glow too: each has its own switch (/sapo mål, /sapo spelare).
 --
 -- Forever runs a retail engine, where combo points are the player's power
 -- (UnitPower "player", ComboPoints) and UNIT_POWER_FREQUENT says when they
@@ -116,37 +116,49 @@ local function Update()
 		full = have > 0 and have >= most
 	end
 	if GetTime() < testUntil then full = true end
-	local where = db.where
-	SetShown("target", full and (where == "target" or where == "both") and UnitExists("target"))
-	SetShown("player", full and (where == "player" or where == "both"))
+	SetShown("target", full and db.target and UnitExists("target"))
+	SetShown("player", full and db.player)
 end
 
-local WHERE_TEXT = { target = "målets porträtt", player = "ditt porträtt", both = "båda porträtten" }
+-- Where the glow is, for chat.
+local function Where()
+	if db.target and db.player then return "båda porträtten" end
+	if db.target then return "målets porträtt" end
+	if db.player then return "ditt porträtt" end
+	return "inget porträtt (/sapo mål eller /sapo spelare)"
+end
+
+-- "mål", "mål på", "mål av": the first toggles. Gildepanel sends the last two.
+local function Switch(key, arg)
+	if arg == "på" or arg == "pa" then db[key] = true
+	elseif arg == "av" then db[key] = false
+	else db[key] = not db[key] end
+	Print("glöden visas på " .. Where() .. ".")
+end
 
 SLASH_SAKERHETSPOLISEN1 = "/sapo"
 SLASH_SAKERHETSPOLISEN2 = "/sakerhetspolisen"
 SlashCmdList.SAKERHETSPOLISEN = function(msg)
 	msg = strtrim(msg or ""):lower()
+	local cmd, arg = msg:match("^(%S*)%s*(.-)$")
 	if msg == "på" or msg == "pa" or msg == "av" or msg == "" then
 		if msg == "" then db.on = not db.on else db.on = (msg ~= "av") end
-		Print(db.on and ("glöder på " .. WHERE_TEXT[db.where] .. " vid fulla kombopoäng.") or "glöden är avstängd.")
-	elseif msg == "mål" or msg == "mal" then
-		db.where = "target"
-		Print("glöden visas på " .. WHERE_TEXT.target .. ".")
-	elseif msg == "spelare" or msg == "jag" then
-		db.where = "player"
-		Print("glöden visas på " .. WHERE_TEXT.player .. ".")
+		Print(db.on and ("glöder på " .. Where() .. " vid fulla kombopoäng.") or "glöden är avstängd.")
+	elseif cmd == "mål" or cmd == "mal" then
+		Switch("target", arg)
+	elseif cmd == "spelare" or cmd == "jag" then
+		Switch("player", arg)
 	elseif msg == "båda" or msg == "bada" then
-		db.where = "both"
-		Print("glöden visas på " .. WHERE_TEXT.both .. ".")
+		db.target, db.player = true, true
+		Print("glöden visas på " .. Where() .. ".")
 	elseif msg == "test" then
 		testUntil = GetTime() + 5
 		C_Timer.After(5.05, Update)
 		local have, most = Points()
-		Print(string.format("visar glöden i 5 sekunder. Kombopoäng nu: %d av %d.%s", have, most,
-			(db.where == "target" and not UnitExists("target")) and " Välj ett mål för att se den på målets porträtt." or ""))
+		Print(string.format("visar glöden i 5 sekunder på %s. Kombopoäng nu: %d av %d.%s", Where(), have, most,
+			(db.target and not UnitExists("target")) and " Välj ett mål för att se den på målets porträtt." or ""))
 	else
-		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo mål, /sapo spelare eller /sapo båda väljer porträtt; /sapo test visar den.")
+		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo mål och /sapo spelare slår på eller av glöden på målets och ditt porträtt, /sapo båda båda; /sapo test visar den.")
 		return
 	end
 	Update()
@@ -161,7 +173,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		if type(SakerhetspolisenDB) ~= "table" then SakerhetspolisenDB = {} end
 		db = SakerhetspolisenDB
 		if db.on == nil then db.on = true end
-		if not WHERE_TEXT[db.where or ""] then db.where = "target" end
+		-- 0.1 saved one choice (db.where); 0.2 has a switch per portrait.
+		if db.target == nil then db.target = db.where ~= "player" end
+		if db.player == nil then db.player = db.where == "player" or db.where == "both" end
+		db.where = nil
 		self:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 		self:RegisterUnitEvent("UNIT_MAXPOWER", "player")
 		self:RegisterEvent("PLAYER_TARGET_CHANGED")

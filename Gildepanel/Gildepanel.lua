@@ -1052,7 +1052,9 @@ local SETTINGS = {
 	} },
 	{ addon = "Sakerhetspolisen", tab = "game", title = "Säkerhetspolisen", db = "SakerhetspolisenDB", items = {
 		{ key = "on", label = "Glöd på porträttet vid fulla kombopoäng", default = true, slash = { "SAKERHETSPOLISEN", "på", "av" },
-			tip = "För rogues och druider i kattform. /sapo spelare eller /sapo båda flyttar glöden, /sapo test visar den." },
+			tip = "För rogues och druider i kattform. /sapo test visar glöden." },
+		{ key = "target", label = "Målets porträtt", default = true, under = "on", slash = { "SAKERHETSPOLISEN", "mål på", "mål av" } },
+		{ key = "player", label = "Mitt porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "spelare på", "spelare av" } },
 	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {
 		{ key = "warn", label = "Förvarna innan skatteställningen sjunker", default = true },
