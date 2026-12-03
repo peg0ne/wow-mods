@@ -123,6 +123,7 @@ end
 
 local SOFT = "Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64"
 local RING = "Interface\\Buttons\\UI-ActionButton-Border"
+local ROUND = "Interface\\CharacterFrame\\TempPortraitAlphaMask"  -- a white circle
 
 local function Layer(frame, layer, file, size, alpha)
 	local t = frame:CreateTexture(nil, layer)
@@ -146,8 +147,8 @@ local function ApplyStrength(g)
 	end
 end
 
--- A glow frame on a parent, centered on anchor. Portraits get a wide halo,
--- a ring at the edge and a bright core; buttons a tighter ring and halo.
+-- A glow frame on a parent, centered on anchor. Portraits get a round
+-- halo; buttons the square button glow and a soft halo.
 local function Build(parent, anchor, size, button)
 	local g = CreateFrame("Frame", nil, parent)
 	g:SetPoint("CENTER", anchor, "CENTER")
@@ -168,14 +169,18 @@ local function Build(parent, anchor, size, button)
 		Add(3, "BACKGROUND", SOFT, 2.2, 1)
 		Add(3, "BORDER", RING, 1.85, 1)
 	else
-		Add(1, "BACKGROUND", SOFT, 2.4, 1)
-		Add(1, "BORDER", RING, 1.95, 1)
-		Add(1, "ARTWORK", SOFT, 1.5, 0.8)
-		Add(2, "BACKGROUND", SOFT, 2.2, 1)
-		Add(2, "BORDER", RING, 1.95, 1)
-		Add(2, "ARTWORK", SOFT, 1.4, 0.8)
-		Add(3, "BACKGROUND", SOFT, 2.6, 1)
-		Add(3, "ARTWORK", SOFT, 1.3, 1)
+		-- Portraits are round: only the round portrait mask, stacked from
+		-- just outside the edge outwards, each wider one fainter, so the
+		-- steps blend into a round halo.
+		Add(1, "BACKGROUND", ROUND, 1.12, 0.6)
+		Add(1, "BACKGROUND", ROUND, 1.25, 0.4)
+		Add(1, "BACKGROUND", ROUND, 1.4, 0.25)
+		Add(1, "BACKGROUND", ROUND, 1.6, 0.12)
+		Add(2, "BORDER", ROUND, 1.12, 0.5)
+		Add(2, "BORDER", ROUND, 1.3, 0.3)
+		Add(2, "BORDER", ROUND, 1.8, 0.1)
+		Add(3, "ARTWORK", ROUND, 1.0, 0.25)
+		Add(3, "ARTWORK", ROUND, 1.2, 0.35)
 	end
 	ApplyStrength(g)
 	g:Hide()
