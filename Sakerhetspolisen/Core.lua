@@ -147,40 +147,45 @@ local function ApplyStrength(g)
 	end
 end
 
--- A glow frame on a parent, centered on anchor. Portraits get a round
--- halo; buttons the square button glow and a soft halo.
+-- A glow frame on a parent, centered on anchor. Nothing bright lies over
+-- the icon or the face: the soft halo is in a frame behind the button or
+-- unit frame (it covers the middle, so only the outer glow shows), and on
+-- top there is only the button glow's ring, which is hollow.
 local function Build(parent, anchor, size, button)
 	local g = CreateFrame("Frame", nil, parent)
 	g:SetPoint("CENTER", anchor, "CENTER")
 	g:SetSize(size, size)
 	g:SetFrameStrata(parent:GetFrameStrata())
 	g:SetFrameLevel(parent:GetFrameLevel() + 10)
+	local back = CreateFrame("Frame", nil, g)
+	back:SetAllPoints(g)
+	back:SetFrameLevel(math.max(0, parent:GetFrameLevel() - 1))
 	g.layers = {}
-	local function Add(step, layer, file, scale, alpha)
-		local t = Layer(g, layer, file, size * scale, alpha)
+	local function Add(step, frame, layer, file, scale, alpha)
+		local t = Layer(frame, layer, file, size * scale, alpha)
 		t.step = step
 		table.insert(g.layers, t)
 	end
 	if button then
-		Add(1, "BACKGROUND", SOFT, 2.0, 0.8)
-		Add(1, "BORDER", RING, 1.8, 1)
-		Add(2, "BORDER", RING, 1.8, 1)
-		Add(2, "ARTWORK", SOFT, 1.3, 0.5)
-		Add(3, "BACKGROUND", SOFT, 2.2, 1)
-		Add(3, "BORDER", RING, 1.85, 1)
+		Add(1, g, "BORDER", RING, 1.8, 1)
+		Add(1, back, "BACKGROUND", SOFT, 2.1, 1)
+		Add(2, g, "BORDER", RING, 1.8, 1)
+		Add(2, back, "BACKGROUND", SOFT, 2.3, 1)
+		Add(3, g, "BORDER", RING, 1.85, 1)
+		Add(3, back, "BACKGROUND", SOFT, 2.5, 1)
 	else
-		-- Portraits are round: only the round portrait mask, stacked from
-		-- just outside the edge outwards, each wider one fainter, so the
-		-- steps blend into a round halo.
-		Add(1, "BACKGROUND", ROUND, 1.12, 0.6)
-		Add(1, "BACKGROUND", ROUND, 1.25, 0.4)
-		Add(1, "BACKGROUND", ROUND, 1.4, 0.25)
-		Add(1, "BACKGROUND", ROUND, 1.6, 0.12)
-		Add(2, "BORDER", ROUND, 1.12, 0.5)
-		Add(2, "BORDER", ROUND, 1.3, 0.3)
-		Add(2, "BORDER", ROUND, 1.8, 0.1)
-		Add(3, "ARTWORK", ROUND, 1.0, 0.25)
-		Add(3, "ARTWORK", ROUND, 1.2, 0.35)
+		-- Portraits are round: the round portrait mask, behind the frame,
+		-- stacked outwards, each wider one fainter, so the steps blend into
+		-- a round halo around the frame's ring.
+		Add(1, back, "BACKGROUND", ROUND, 1.3, 0.7)
+		Add(1, back, "BACKGROUND", ROUND, 1.45, 0.45)
+		Add(1, back, "BACKGROUND", ROUND, 1.65, 0.25)
+		Add(1, back, "BACKGROUND", ROUND, 1.9, 0.12)
+		Add(2, back, "BORDER", ROUND, 1.35, 0.6)
+		Add(2, back, "BORDER", ROUND, 1.6, 0.3)
+		Add(2, back, "BORDER", ROUND, 2.1, 0.1)
+		Add(3, back, "ARTWORK", ROUND, 1.4, 0.6)
+		Add(3, back, "ARTWORK", ROUND, 1.8, 0.3)
 	end
 	ApplyStrength(g)
 	g:Hide()
