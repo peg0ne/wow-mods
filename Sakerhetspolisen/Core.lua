@@ -12,7 +12,7 @@
 local ADDON = ...
 
 local PULSE = 0.45          -- seconds from dim to bright
-local COLOR = { 1, 0.35, 0.1 }
+local COLOR = { 1, 0.6, 0.15 }
 
 local db
 local glows = {}            -- "target"/"player" -> frame
@@ -54,19 +54,29 @@ local function Portrait(which)
 	return TargetFrame, (TargetFrame and TargetFrame.portrait) or _G.TargetFramePortrait
 end
 
-local function Layer(frame, layer, size, alpha)
+local SOFT = "Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64"
+local RING = "Interface\\Buttons\\UI-ActionButton-Border"
+
+local function Layer(frame, layer, file, size, alpha)
 	local t = frame:CreateTexture(nil, layer)
 	-- The soft round glow Lantmäteriet also uses; the action button's
 	-- glow is the fallback for a client without it.
-	if not t:SetTexture("Interface\\GLUES\\Models\\UI_Draenei\\GenericGlow64") then
-		t:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-	end
+	if not t:SetTexture(file) then t:SetTexture(RING) end
 	t:SetBlendMode("ADD")
 	t:SetVertexColor(COLOR[1], COLOR[2], COLOR[3])
 	t:SetPoint("CENTER")
 	t:SetSize(size, size)
 	t:SetAlpha(alpha)
 	return t
+end
+
+-- How strong (/sapo styrka 1-3): additive layers add up, so the stronger
+-- steps show more copies of the same halo and core.
+local function ApplyStrength(g)
+	local n = db and db.strength or 2
+	for _, t in ipairs(g.layers) do
+		if t.step <= n then t:Show() else t:Hide() end
+	end
 end
 
 local function Glow(which)
@@ -81,19 +91,42 @@ local function Glow(which)
 	g:SetPoint("CENTER", portrait, "CENTER")
 	g:SetSize(size, size)
 	g:SetFrameStrata(unitFrame:GetFrameStrata())
-	g:SetFrameLevel(unitFrame:GetFrameLevel() + 5)
-	-- A wide halo around the portrait and a tighter, brighter core on it.
-	g.halo = Layer(g, "BACKGROUND", size * 1.8, 0.9)
-	g.core = Layer(g, "ARTWORK", size * 1.35, 0.6)
+	g:SetFrameLevel(unitFrame:GetFrameLevel() + 10)
+	-- A wide halo, a glowing ring at the portrait's edge and a bright core,
+	-- all above the frame's border art.
+	g.layers = {}
+	local function Add(step, layer, file, scale, alpha)
+		local t = Layer(g, layer, file, size * scale, alpha)
+		t.step = step
+		table.insert(g.layers, t)
+	end
+	Add(1, "BACKGROUND", SOFT, 2.4, 1)
+	Add(1, "BORDER", RING, 1.95, 1)
+	Add(1, "ARTWORK", SOFT, 1.5, 0.8)
+	Add(2, "BACKGROUND", SOFT, 2.2, 1)
+	Add(2, "BORDER", RING, 1.95, 1)
+	Add(2, "ARTWORK", SOFT, 1.4, 0.8)
+	Add(3, "BACKGROUND", SOFT, 2.6, 1)
+	Add(3, "ARTWORK", SOFT, 1.3, 1)
+	ApplyStrength(g)
 	g:Hide()
 
 	local pulse = g:CreateAnimationGroup()
 	pulse:SetLooping("BOUNCE")
 	local fade = pulse:CreateAnimation("Alpha")
-	fade:SetFromAlpha(0.35)
+	fade:SetFromAlpha(0.6)
 	fade:SetToAlpha(1)
 	fade:SetDuration(PULSE)
 	fade:SetSmoothing("IN_OUT")
+	local grow = pulse:CreateAnimation("Scale")
+	if grow.SetScaleFrom then
+		grow:SetScaleFrom(1, 1)
+		grow:SetScaleTo(1.12, 1.12)
+	else
+		grow:SetScale(1.12, 1.12)
+	end
+	grow:SetDuration(PULSE)
+	grow:SetSmoothing("IN_OUT")
 	g.pulse = pulse
 	g:SetScript("OnShow", function(self) self.pulse:Play() end)
 	g:SetScript("OnHide", function(self) self.pulse:Stop() end)
@@ -151,6 +184,13 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 	elseif msg == "båda" or msg == "bada" then
 		db.target, db.player = true, true
 		Print("glöden visas på " .. Where() .. ".")
+	elseif cmd == "styrka" then
+		local n = tonumber(arg)
+		if n and n >= 1 and n <= 3 then
+			db.strength = math.floor(n)
+			for _, g in pairs(glows) do if g then ApplyStrength(g) end end
+		end
+		Print("styrka " .. db.strength .. " av 3 (/sapo styrka 1, 2 eller 3; /sapo test visar den).")
 	elseif msg == "test" then
 		testUntil = GetTime() + 5
 		C_Timer.After(5.05, Update)
@@ -158,7 +198,7 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 		Print(string.format("visar glöden i 5 sekunder på %s. Kombopoäng nu: %d av %d.%s", Where(), have, most,
 			(db.target and not UnitExists("target")) and " Välj ett mål för att se den på målets porträtt." or ""))
 	else
-		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo mål och /sapo spelare slår på eller av glöden på målets och ditt porträtt, /sapo båda båda; /sapo test visar den.")
+		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo mål och /sapo spelare slår på eller av glöden på målets och ditt porträtt, /sapo båda båda; /sapo styrka 1-3 hur stark den är; /sapo test visar den.")
 		return
 	end
 	Update()
@@ -177,6 +217,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		if db.target == nil then db.target = db.where ~= "player" end
 		if db.player == nil then db.player = db.where == "player" or db.where == "both" end
 		db.where = nil
+		if not tonumber(db.strength) then db.strength = 2 end
 		self:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 		self:RegisterUnitEvent("UNIT_MAXPOWER", "player")
 		self:RegisterEvent("PLAYER_TARGET_CHANGED")
