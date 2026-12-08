@@ -295,54 +295,88 @@ end
 
 -- ---------------------------------------------------------------- panel
 
-local WHITE = "Interface\\Buttons\\WHITE8x8"
+-- The game's own looks: the dialog frame (stone border, a gold header),
+-- tooltip borders, action-button slots and glows, the status-bar texture.
+local DIALOG = {
+	bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+	edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+	tile = true, tileSize = 32, edgeSize = 32,
+	insets = { left = 11, right = 12, top = 12, bottom = 11 },
+}
+local TOOLTIP = {
+	bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+	tile = true, tileSize = 16, edgeSize = 14,
+	insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
+local BAR_TEX = "Interface\\TargetingFrame\\UI-StatusBar"
+local SLOT = "Interface\\Buttons\\UI-Quickslot2"          -- an action button's frame
+local GLOW = "Interface\\Buttons\\UI-ActionButton-Border"  -- its glow
+local SLOT_SCALE = 64 / 36   -- the slot and glow textures around a 36 px icon are 64 px
 
-local function Backdrop(f, r, g, b)
-	f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-	f:SetBackdropColor(0.07, 0.08, 0.1, 0.94)
-	f:SetBackdropBorderColor(r or 0.25, g or 0.27, b or 0.3, 1)
+local PAD = 20          -- inside the dialog border
+local TOP = 26          -- below the header
+local ICON_P = 40       -- the panel's icon
+local BODY_W = 280
+
+-- An icon with an action button's frame around it.
+local function Slotted(parent, size, layer)
+	local tex = parent:CreateTexture(nil, layer or "ARTWORK")
+	tex:SetSize(size, size)
+	tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	local slot = parent:CreateTexture(nil, "OVERLAY")
+	slot:SetTexture(SLOT)
+	slot:SetSize(size * SLOT_SCALE, size * SLOT_SCALE)
+	slot:SetPoint("CENTER", tex, "CENTER", 0, -1)
+	return tex, slot
 end
 
 local function MakePanel()
 	local p = CreateFrame("Frame", "FolkhalsomyndighetenPanel", UIParent, "BackdropTemplate")
-	p:SetSize(310, 130)
+	p:SetSize(BODY_W + 2 * PAD, 150)
 	p:SetFrameStrata("HIGH")
 	p:SetClampedToScreen(true)
 	p:Hide()
-	Backdrop(p)
+	p:SetBackdrop(DIALOG)
 
-	p.icon = p:CreateTexture(nil, "ARTWORK")
-	p.icon:SetSize(36, 36)
-	p.icon:SetPoint("TOPLEFT", 12, -12)
-	p.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	p.header = p:CreateTexture(nil, "ARTWORK")
+	p.header:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Header")
+	p.header:SetSize(290, 64)
+	p.header:SetPoint("TOP", 0, 12)
+	p.headerText = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	p.headerText:SetPoint("TOP", p.header, "TOP", 0, -14)
+	p.headerText:SetText("Folkhälsomyndigheten")
+
+	p.icon = Slotted(p, ICON_P)
+	p.icon:SetPoint("TOPLEFT", PAD + 2, -TOP - 4)
 
 	p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	p.title:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 10, -1)
-	p.title:SetPoint("RIGHT", -12, 0)
+	p.title:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 14, -2)
+	p.title:SetPoint("RIGHT", -PAD, 0)
 	p.title:SetJustifyH("LEFT")
 
 	p.note = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	p.note:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -2)
-	p.note:SetPoint("RIGHT", -12, 0)
+	p.note:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -3)
+	p.note:SetPoint("RIGHT", -PAD, 0)
 	p.note:SetJustifyH("LEFT")
 
 	p.body = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	p.body:SetPoint("TOPLEFT", p.icon, "BOTTOMLEFT", 0, -10)
-	p.body:SetWidth(286)
+	p.body:SetPoint("TOPLEFT", PAD, -TOP - ICON_P - 18)
+	p.body:SetWidth(BODY_W)
 	p.body:SetJustifyH("LEFT")
 	p.body:SetJustifyV("TOP")
 	p.body:SetSpacing(2)
 
-	-- Eye break: a bar that runs down.
-	p.timer = CreateFrame("StatusBar", nil, p)
-	p.timer:SetStatusBarTexture(WHITE)
-	p.timer:SetHeight(6)
-	p.timer:SetPoint("LEFT", 12, 0)
-	p.timer:SetPoint("RIGHT", -12, 0)
-	local tbg = p.timer:CreateTexture(nil, "BACKGROUND")
-	tbg:SetAllPoints()
-	tbg:SetColorTexture(1, 1, 1, 0.08)
-	p.timer:Hide()
+	-- Eye break: a bar that runs down, in a tooltip border.
+	p.timerBox = CreateFrame("Frame", nil, p, "BackdropTemplate")
+	p.timerBox:SetBackdrop(TOOLTIP)
+	p.timerBox:SetBackdropColor(0, 0, 0, 0.6)
+	p.timerBox:SetHeight(22)
+	p.timerBox:Hide()
+	p.timer = CreateFrame("StatusBar", nil, p.timerBox)
+	p.timer:SetStatusBarTexture(BAR_TEX)
+	p.timer:SetPoint("TOPLEFT", 4, -4)
+	p.timer:SetPoint("BOTTOMRIGHT", -4, 4)
 
 	-- Breathing: a round icon that grows and shrinks.
 	p.breath = CreateFrame("Frame", nil, p)
@@ -363,20 +397,24 @@ local function MakePanel()
 	for i = 1, 3 do
 		local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
 		b:SetSize(92, 22)
-		b:SetPoint("BOTTOMLEFT", 12 + (i - 1) * 97, 10)
+		b:SetPoint("BOTTOMLEFT", PAD + (i - 1) * 94, 16)
 		p.buttons[i] = b
 	end
 
-	-- The border pulses in the reminder's color while it waits for you.
+	-- The border glows in the reminder's color while it waits for you.
 	p:SetScript("OnUpdate", function(self, elapsed)
 		self.t = (self.t or 0) + elapsed
 		local c = self.color or { 1, 1, 1 }
-		local a = 0.55 + 0.45 * math.sin(self.t * 3.2)
-		if session then a = 1 end
-		self:SetBackdropBorderColor(c[1], c[2], c[3], a)
+		local a = session and 0 or (0.5 + 0.5 * math.sin(self.t * 3.2))
+		self:SetBackdropBorderColor(1 + (c[1] - 1) * a, 1 + (c[2] - 1) * a, 1 + (c[3] - 1) * a, 1)
 		if session then UpdateSession(self) end
 	end)
 	return p
+end
+
+-- The panel's height with this much body text and extra (timer, circle).
+local function PanelHeight(extra)
+	return TOP + ICON_P + 18 + Panel.body:GetStringHeight() + (extra or 0) + 12 + 22 + 16
 end
 
 local function PlacePanel()
@@ -386,7 +424,7 @@ local function PlacePanel()
 		if y and y < UIParent:GetHeight() / 2 then
 			Panel:SetPoint("BOTTOM", Bar, "TOP", 0, 6)
 		else
-			Panel:SetPoint("TOP", Bar, "BOTTOM", 0, -6)
+			Panel:SetPoint("TOP", Bar, "BOTTOM", 0, -20)  -- room for the header
 		end
 	else
 		Panel:SetPoint("TOP", UIParent, "TOP", 0, -140)
@@ -420,13 +458,12 @@ function ShowPanel(r)
 	Panel.color = r.color
 	Panel.icon:SetTexture(r.icon)
 	Panel.title:SetText(title)
-	Panel.title:SetTextColor(r.color[1], r.color[2], r.color[3])
 	Panel.note:SetText(activeWhy == "flight" and "Du flyger, så passa på." or "")
 	Panel.body:SetText(body)
-	Panel.timer:Hide()
+	Panel.timerBox:Hide()
 	Panel.breath:Hide()
 	SetButtons(specs, r.key)
-	Panel:SetHeight(math.max(130, 60 + Panel.body:GetStringHeight() + 44))
+	Panel:SetHeight(math.max(150, PanelHeight()))
 	PlacePanel()
 	if not Panel:IsShown() then
 		Panel:Show()
@@ -457,19 +494,19 @@ function StartSession(key)
 	stop:Show()
 	if key == "eyes" then
 		Panel.body:SetText("Titta bort, ut genom ett fönster om du kan. Blinka några gånger.")
-		Panel.timer:ClearAllPoints()
-		Panel.timer:SetPoint("TOPLEFT", Panel.body, "BOTTOMLEFT", 0, -10)
-		Panel.timer:SetPoint("RIGHT", -12, 0)
+		Panel.timerBox:ClearAllPoints()
+		Panel.timerBox:SetPoint("TOPLEFT", Panel.body, "BOTTOMLEFT", 0, -10)
+		Panel.timerBox:SetWidth(BODY_W)
 		Panel.timer:SetStatusBarColor(r.color[1], r.color[2], r.color[3])
 		Panel.timer:SetMinMaxValues(0, db.eyesSec)
-		Panel.timer:Show()
-		Panel:SetHeight(60 + Panel.body:GetStringHeight() + 62)
+		Panel.timerBox:Show()
+		Panel:SetHeight(PanelHeight(10 + 22))
 	else
 		Panel.body:SetText("")
 		Panel.breath:ClearAllPoints()
-		Panel.breath:SetPoint("TOP", Panel, "TOP", 0, -56)
+		Panel.breath:SetPoint("TOP", Panel, "TOP", 0, -TOP - ICON_P - 8)
 		Panel.breath:Show()
-		Panel:SetHeight(250)
+		Panel:SetHeight(PanelHeight(150))
 	end
 end
 
@@ -509,7 +546,7 @@ end
 
 -- ------------------------------------------------------------------ bar
 
-local ICON, GAP = 24, 5
+local ICON, GAP, EDGE = 28, 9, 10
 
 local function IconTip(self)
 	local r = self.r
@@ -563,29 +600,39 @@ local function MakeBar()
 	b:SetFrameStrata("MEDIUM")
 	b:SetClampedToScreen(true)
 	b:SetMovable(true)
-	Backdrop(b)
+	b:SetBackdrop(TOOLTIP)
+	b:SetBackdropColor(0, 0, 0, 0.75)
+	b:SetBackdropBorderColor(0.75, 0.75, 0.75, 1)
 	b.icons = {}
 	for _, r in ipairs(REMINDERS) do
 		local ic = CreateFrame("Button", nil, b)
-		ic:SetSize(ICON, ICON + 5)
+		ic:SetSize(ICON, ICON + 9)
 		ic.r = r
-		ic.tex = ic:CreateTexture(nil, "ARTWORK")
-		ic.tex:SetSize(ICON, ICON)
+		ic.tex = Slotted(ic, ICON)
 		ic.tex:SetPoint("TOP")
 		ic.tex:SetTexture(r.icon)
-		ic.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		-- A due reminder held back: the action button's glow, pulsing.
+		ic.glow = ic:CreateTexture(nil, "OVERLAY", nil, 2)
+		ic.glow:SetTexture(GLOW)
+		ic.glow:SetBlendMode("ADD")
+		ic.glow:SetSize(ICON * SLOT_SCALE, ICON * SLOT_SCALE)
+		ic.glow:SetPoint("CENTER", ic.tex, "CENTER")
+		ic.glow:SetVertexColor(r.color[1], r.color[2], r.color[3])
+		ic.glow:Hide()
 		ic.fill = CreateFrame("StatusBar", nil, ic)
-		ic.fill:SetStatusBarTexture(WHITE)
+		ic.fill:SetStatusBarTexture(BAR_TEX)
 		ic.fill:SetStatusBarColor(r.color[1], r.color[2], r.color[3])
 		ic.fill:SetMinMaxValues(0, 1)
-		ic.fill:SetHeight(3)
+		ic.fill:SetHeight(4)
 		ic.fill:SetPoint("BOTTOMLEFT")
 		ic.fill:SetPoint("BOTTOMRIGHT")
 		local bg = ic.fill:CreateTexture(nil, "BACKGROUND")
 		bg:SetAllPoints()
-		bg:SetColorTexture(1, 1, 1, 0.1)
-		ic.text = ic:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-		ic.text:SetPoint("BOTTOMRIGHT", ic.tex, "BOTTOMRIGHT", 1, -1)
+		bg:SetColorTexture(0, 0, 0, 0.7)
+		ic.text = ic:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+		ic.text:SetPoint("BOTTOMRIGHT", ic.tex, "BOTTOMRIGHT", 2, -1)
+		ic:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+		ic:GetHighlightTexture():SetAllPoints(ic.tex)
 		ic:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		ic:RegisterForDrag("LeftButton")
 		ic:SetScript("OnClick", IconClick)
@@ -600,7 +647,7 @@ local function MakeBar()
 		end)
 		b.icons[r.key] = ic
 	end
-	b.paused = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	b.paused = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	b.paused:SetPoint("CENTER")
 	b.paused:SetText("Paus")
 	b:ClearAllPoints()
@@ -609,12 +656,12 @@ local function MakeBar()
 	else
 		b:SetPoint("TOP", UIParent, "TOP", 0, -64)
 	end
-	-- Due icons that are held back breathe slowly.
 	b:SetScript("OnUpdate", function(self, elapsed)
 		self.t = (self.t or 0) + elapsed
-		local a = 0.55 + 0.45 * math.sin(self.t * 2.5)
+		local a = 0.45 + 0.55 * math.abs(math.sin(self.t * 2.2))
 		for _, ic in pairs(self.icons) do
-			if ic.waiting then ic.tex:SetAlpha(a) else ic.tex:SetAlpha(1) end
+			ic.glow:SetShown(ic.waiting and true or false)
+			if ic.waiting then ic.glow:SetAlpha(a) end
 		end
 	end)
 	return b
@@ -628,13 +675,13 @@ function UpdateBar()
 	end
 	Bar = Bar or MakeBar()
 	local now = time()
-	local x, shown = 6, 0
+	local x, shown = EDGE, 0
 	local day = Day()
 	for _, r in ipairs(REMINDERS) do
 		local ic = Bar.icons[r.key]
 		if db[r.key] then
 			ic:ClearAllPoints()
-			ic:SetPoint("TOPLEFT", x, -5)
+			ic:SetPoint("TOPLEFT", x, -EDGE)
 			x = x + ICON + GAP
 			shown = shown + 1
 			ic:Show()
@@ -656,7 +703,7 @@ function UpdateBar()
 		end
 	end
 	if shown == 0 then Bar:Hide() return end
-	Bar:SetSize(x - GAP + 6, ICON + 15)
+	Bar:SetSize(x - GAP + EDGE, ICON + 9 + 2 * EDGE)
 	Bar.paused:SetShown(db.paused and true or false)
 	for _, ic in pairs(Bar.icons) do
 		if db.paused then ic:SetAlpha(0.25) else ic:SetAlpha(1) end
