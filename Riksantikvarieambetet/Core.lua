@@ -149,9 +149,10 @@ local function Lines(run)
 	if remark then table.insert(lines, "|cffa0a0a0" .. remark .. "|r") end
 
 	local enemies = counted and string.format(", %d fiender", run.kills) or ""
-	local short = string.format("{rt3} Riksantikvarieämbetet: %s på %s%s, %d %s, %d dödsfall.",
+	-- 0.1.2: the party line is short, without the board's name.
+	local short = string.format("{rt3} %s: %s%s, %d %s, %d dödsfall",
 		run.name or "?", Minutes(duration), enemies, #run.bosses, #run.bosses == 1 and "boss" or "bossar", deaths)
-	if run.best then short = short .. " Bästa fyndet: " .. run.best.link end
+	if run.best then short = short .. ", " .. run.best.link end
 	local list = string.format("%s: %s%s, %d bossar, %d dödsfall", run.name or "?", Minutes(duration), enemies, #run.bosses, deaths)
 	return lines, short, list
 end
