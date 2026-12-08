@@ -35,7 +35,9 @@ local DEFAULTS = {
 	on = true, bar = true, sound = true, locked = false,
 	stand = true, eyes = true, water = true, stretch = true, breathe = false,
 	instBreaks = true, flight = true, drinkAlong = true,
-	sitMin = 40, standMin = 30, eyesMin = 20, waterMin = 30, stretchMin = 50, breatheMin = 60,
+	-- Twice the desktop HUD's times: players in the middle of something
+	-- would skip most reminders otherwise.
+	sitMin = 80, standMin = 60, eyesMin = 40, waterMin = 60, stretchMin = 100, breatheMin = 120,
 	eyesSec = 20, breatheCycles = 4, breathePhase = 4,
 	snoozeMin = 5, awayMin = 15, waterGoal = 8, standGoal = 120,
 }
@@ -771,7 +773,7 @@ end
 
 local HELP = "/fhm visar läget; /fhm står och /fhm sitter när du byter; /fhm drack räknar ett glas vatten; "
 	.. "/fhm paus pausar; /fhm på, /fhm av; /fhm idag, /fhm vecka; /fhm stå, ögon, vatten, sträck, andas slår på eller av "
-	.. "var och en; /fhm tid sitt 40 (och stå, ögon, vatten, sträck, andas, snooza) ställer in minuterna; "
+	.. "var och en; /fhm tid sitt 80 (och stå, ögon, vatten, sträck, andas, snooza) ställer in minuterna; "
 	.. "/fhm mål vatten 8, /fhm mål stå 120; /fhm instans, /fhm flyg, /fhm ljud, /fhm rad, /fhm lås; /fhm test ögon visar en påminnelse."
 
 SLASH_FOLKHALSOMYNDIGHETEN1 = "/fhm"
@@ -815,7 +817,7 @@ SlashCmdList.FOLKHALSOMYNDIGHETEN = function(msg)
 		local key = name and TIMES[name]
 		n = tonumber(n)
 		if not key or not n or n < 1 or n > 600 then
-			Print("/fhm tid <sitt|stå|ögon|vatten|sträck|andas|snooza> <minuter>, till exempel /fhm tid sitt 40.")
+			Print("/fhm tid <sitt|stå|ögon|vatten|sträck|andas|snooza> <minuter>, till exempel /fhm tid sitt 80.")
 			return
 		end
 		db[key] = n
@@ -893,6 +895,14 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 		self:UnregisterEvent("ADDON_LOADED")
 		if type(FolkhalsomyndighetenDB) ~= "table" then FolkhalsomyndighetenDB = {} end
 		db = FolkhalsomyndighetenDB
+		-- The first build saved the HUD's times; any still at those go to the new ones.
+		if not db.times2 then
+			db.times2 = true
+			local old = { sitMin = 40, standMin = 30, eyesMin = 20, waterMin = 30, stretchMin = 50, breatheMin = 60 }
+			for k, v in pairs(old) do
+				if db[k] == v then db[k] = DEFAULTS[k] end
+			end
+		end
 		for k, v in pairs(DEFAULTS) do
 			if db[k] == nil then db[k] = v end
 		end
