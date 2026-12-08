@@ -1019,9 +1019,6 @@ local SETTINGS = {
 	{ addon = "Eniro", tab = "guild", title = "Eniro", db = "EniroCharDB", items = {
 		{ key = "share", label = "Dela min position med gillet", slash = { "ENIRO", "dela" } },
 	} },
-	{ addon = "Konsumentverket", tab = "game", title = "Konsumentverket", db = "KonsumentverketDB", items = {
-		{ key = "auto", label = "Öppna bredvid yrkesfönstret", default = false },
-	} },
 	{ addon = "Riksantikvarieambetet", tab = "game", title = "Riksantikvarieämbetet", db = "RiksantikvarieambetetDB", items = {
 		{ key = "on", label = "Rapport när du lämnar en instans", default = true },
 		{ key = "party", label = "En rad i gruppchatten", under = "on" },
