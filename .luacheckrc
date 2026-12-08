@@ -23,6 +23,7 @@ globals = {
 	"LantmaterietDB", "SLASH_LANTMATERIET1", "SLASH_LANTMATERIET2",
 	"StatsheraldikernDB", "SLASH_STATSHERALDIKERN1", "SLASH_STATSHERALDIKERN2",
 	"SakerhetspolisenDB", "SLASH_SAKERHETSPOLISEN1", "SLASH_SAKERHETSPOLISEN2",
+	"FolkhalsomyndighetenDB", "SLASH_FOLKHALSOMYNDIGHETEN1", "SLASH_FOLKHALSOMYNDIGHETEN2",
 	-- Opening the color picker sets its fields (Bolagsverket).
 	"ColorPickerFrame", "StaticPopupDialogs",
 }
@@ -32,6 +33,8 @@ globals = {
 read_globals = {
 	-- The guild chat log (ApiProbe).
 	"ChatFrame1", "ChatFrame_GetMessageEventFilters",
+	-- AFK, flight paths and the taskbar flash (Folkhälsomyndigheten).
+	"UnitIsAFK", "UnitOnTaxi", "FlashClientIcon",
 	-- Combo points and the unit frames (Säkerhetspolisen).
 	"UnitPower", "UnitPowerMax", "GetComboPoints", "PlayerFrame", "TargetFrame", "GetActionInfo", "GetMacroSpell",
 	-- The tabard vendor's window (Statsheraldikern).
