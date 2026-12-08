@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Spelinspektionen
+## Category: offentlig sekt
+## IconTexture: Interface\Icons\INV_Misc_Ticket_Darkmoon_01
+## Notes: What every Darkmoon Faire ticket turn-in costs: the items each quest wants, priced at the auction house (Auctionator's latest scan) or at what your own recipes cost to make, whichever is cheaper, and the price per ticket, cheapest first. /spel opens it; right-click a turn-in to put what you still need in an Auctionator shopping list.
+## Version: 0.1
+## Dependencies: Statskontoret
+## OptionalDeps: Auctionator, Konsumentverket, Bokforing
+## SavedVariables: SpelinspektionenDB
+Core.lua
+Window.lua

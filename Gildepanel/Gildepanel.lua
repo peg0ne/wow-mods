@@ -942,6 +942,7 @@ local WINDOWS = {
 	{ "Konsumentverket", "Konsumentverket", "KONSUMENTVERKET" },
 	{ "Konsumentverket", "Sök utrustning", "KONSUMENTVERKET", "sök" },
 	{ "PTS", "Chattkanaler", "PTS" },
+	{ "Spelinspektionen", "Darkmoon Faire", "SPELINSPEKTIONEN" },
 }
 
 -- invert: the addon stores "quiet", the box shows the opposite.
