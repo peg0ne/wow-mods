@@ -31,8 +31,6 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
-	-- The guild chat log (ApiProbe).
-	"ChatFrame1", "ChatFrame_GetMessageEventFilters",
 	-- AFK, flight paths and the taskbar flash (Folkhälsomyndigheten).
 	"UnitIsAFK", "UnitOnTaxi", "FlashClientIcon",
 	-- Combo points and the unit frames (Säkerhetspolisen).
