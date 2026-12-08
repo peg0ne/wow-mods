@@ -314,7 +314,7 @@ end
 
 local function OnHealth(unit)
 	if type(unit) ~= "string" or not GroupUnit(unit) then return end
-	local me = UnitIsUnit(unit, "player")
+	local me = unit == "player" or Plain(UnitIsUnit(unit, "player")) and true or false
 	local key = me and "du" or Short(Plain(UnitName(unit)))
 	if not key then return end
 	local dead = Plain(UnitIsDeadOrGhost(unit)) and not (UnitIsFeignDeath and Plain(UnitIsFeignDeath(unit)))
@@ -393,6 +393,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 	elseif event == "CHAT_MSG_LOOT" then OnLoot(...)
 	elseif event == "ENCOUNTER_END" then
 		local _, name, _, _, success = ...
+		success = Plain(success)
 		if success == 1 or success == true then AddBoss(name) end
 	elseif event == "BOSS_KILL" then
 		local _, name = ...

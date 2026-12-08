@@ -3,6 +3,6 @@
 ## Category: Miscellaneous
 ## IconTexture: Interface\Icons\Spell_Holy_Renew
 ## Notes: Health reminders while you play: raise the standing desk and play standing (and sit again later), rest your eyes, drink water, stretch, breathe. They wait while you fight, through boss fights, and in dungeons and battlegrounds until it is calm. /fhm for the commands.
-## Version: 0.1
+## Version: 0.1.1
 ## SavedVariables: FolkhalsomyndighetenDB
 Core.lua

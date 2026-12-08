@@ -114,8 +114,23 @@ local function Minutes(sec)
 	return string.format("%d h %d min", math.floor(m / 60), m % 60)
 end
 
+-- Whether a game function says yes. Called safely, and a hidden (secret)
+-- answer, which the client may give in instances and boss fights and which
+-- can't even be tested, counts as no. This runs every second.
+local function Yes(fn, ...)
+	if not fn then return false end
+	local ok, v = pcall(fn, ...)
+	if not ok or (issecretvalue and issecretvalue(v)) then return false end
+	return v and true or false
+end
+
+local function Plain(v)
+	if issecretvalue and issecretvalue(v) then return nil end
+	return v
+end
+
 local function InCombat()
-	return (InCombatLockdown and InCombatLockdown()) or (UnitAffectingCombat and UnitAffectingCombat("player")) or false
+	return Yes(InCombatLockdown) or Yes(UnitAffectingCombat, "player")
 end
 
 local function Enabled(key)
@@ -157,7 +172,8 @@ local function Moment(r)
 	if encounter then return false, "väntar tills bossen är klar" end
 	local calm = time() - combatEnd
 	local inInstance, kind = IsInInstance()
-	local dead = UnitIsDeadOrGhost("player")
+	inInstance, kind = Plain(inInstance), Plain(kind)
+	local dead = Yes(UnitIsDeadOrGhost, "player")
 	if kind == "pvp" or kind == "arena" then
 		if r.brk then return false, "väntar tills du har lämnat slagfältet" end
 		if dead then return true end
@@ -723,7 +739,7 @@ local function Tick()
 	db.lastSeen = now
 
 	-- AFK: water and the stand timer stop; coming back may count as a break.
-	local afk = UnitIsAFK and UnitIsAFK("player")
+	local afk = Yes(UnitIsAFK, "player")
 	if afk and not afkSince then
 		afkSince = now
 	elseif not afk and afkSince then
@@ -748,7 +764,7 @@ local function Tick()
 	end
 	if not Enabled("stand") then db.snooze.stand = nil end
 
-	local flying = db.flight and UnitOnTaxi and UnitOnTaxi("player")
+	local flying = db.flight and Yes(UnitOnTaxi, "player")
 	if not flying then flightUsed = false end
 
 	if active then
