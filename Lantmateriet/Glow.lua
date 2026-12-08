@@ -39,7 +39,7 @@ end
 local function Wanted()
 	local want = {}
 	for k, v in pairs(CVARS) do want[k] = v end
-	want.SoftTargetInteractRange = tostring(ns.db.range)
+	want.SoftTargetInteractRange = tostring(math.min(ns.db.range, MAX_RANGE))
 	-- The nameplate has to reach as far as the soft target does.
 	local plateMax = tonumber(GetSetting("nameplateGameObjectMaxDistance"))
 	if plateMax and plateMax < ns.db.range then want.nameplateGameObjectMaxDistance = tostring(ns.db.range) end

@@ -184,19 +184,59 @@ local MAX_MINI_PINS = 60
 
 local miniPins = {}
 
+-- 0.3.4: on the minimap a pin is a hollow ring in the node's color, so the
+-- game's own tracking dot shows in the middle: a ring with a dot is a live
+-- node, an empty ring an empty spot. The ring takes no mouse, so hovering
+-- the dot gives the game's tooltip (the world map's pins keep ours).
+local RING = "Interface\\AddOns\\Lantmateriet\\Media\\Ring"
+
 local function MiniPin(i)
 	local pin = miniPins[i]
 	if pin then return pin end
 	pin = CreateFrame("Frame", nil, Minimap)
-	pin:SetSize(12, 12)
+	pin:SetSize(16, 16)
 	pin:SetFrameLevel(Minimap:GetFrameLevel() + 5)
 	pin.icon = pin:CreateTexture(nil, "OVERLAY")
 	pin.icon:SetAllPoints()
-	pin:EnableMouse(true)
-	pin:SetScript("OnEnter", Tip)
-	pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	pin.icon:SetTexture(RING)
+	pin:EnableMouse(false)
 	miniPins[i] = pin
 	return pin
+end
+
+-- A ring just checked by hovering it (HoverPick): node -> { till, up }.
+local flash = setmetatable({}, { __mode = "k" })
+
+local function RingLook(pin, node)
+	local ring = pin.icon
+	local f = flash[node]
+	if f and GetTime() < f.till then
+		if f.up then
+			-- Just picked: big and white.
+			pin:SetSize(22, 22)
+			ring:SetVertexColor(1, 1, 1)
+			ring:SetAlpha(1)
+		else
+			-- Just found empty: small and dark.
+			pin:SetSize(12, 12)
+			ring:SetVertexColor(0.4, 0.4, 0.4)
+			ring:SetAlpha(0.6)
+		end
+		return
+	end
+	pin:SetSize(16, 16)
+	if ns.IsGone(node) then
+		-- Gathered or found empty a while ago: a faint grey ring.
+		ring:SetVertexColor(0.5, 0.5, 0.5)
+		ring:SetAlpha(0.3)
+		return
+	end
+	local kind, need = ns.NodeInfo(node.name)
+	local status = ns.Status(kind, need)
+	local can = ns.CanGather(status)
+	local c = can and ns.KIND_COLOR[kind] or ns.STATUS_COLOR[status] or ns.STATUS_COLOR.unknown
+	ring:SetVertexColor(c[1], c[2], c[3])
+	ring:SetAlpha(can and 0.95 or 0.55)
 end
 
 local function GetSetting(name)
@@ -205,39 +245,127 @@ local function GetSetting(name)
 	if ok then return v end
 end
 
-local function RefreshMinimap()
-	local n = 0
-	local map, x, y
-	if ns.db and ns.db.minimap and Minimap:IsVisible() then map, x, y = ns.MyPosition() end
+-- How the minimap shows the map you are on now, or nil when it can't be
+-- told.
+local function MiniGeometry()
+	if not Minimap:IsVisible() then return end
+	local map, x, y = ns.MyPosition()
 	local list = map and ns.Nodes(map)
 	local w, h
 	if map then w, h = ns.MapYards(map) end
-	if list and w then
-		local zoom = Minimap:GetZoom() or 0
-		local indoors = IsIndoors and IsIndoors()
-		local yards = (indoors and INDOOR or OUTDOOR)[zoom] or 400
-		local radius = Minimap:GetWidth() / 2
-		local perYard = radius * 2 / yards
-		local facing = GetSetting("rotateMinimap") == "1" and GetPlayerFacing and GetPlayerFacing()
-		local cosF, sinF = 1, 0
-		if facing then cosF, sinF = math.cos(-facing), math.sin(-facing) end
-		for _, node in ipairs(list) do
+	if not w then return end
+	list = list or {}   -- a map with no nodes yet can still learn one
+	local zoom = Minimap:GetZoom() or 0
+	local indoors = IsIndoors and IsIndoors()
+	local yards = (indoors and INDOOR or OUTDOOR)[zoom] or 400
+	local radius = Minimap:GetWidth() / 2
+	local g = { map = map, x = x, y = y, w = w, h = h, list = list, yards = yards, radius = radius,
+		perYard = radius * 2 / yards }
+	local facing = GetSetting("rotateMinimap") == "1" and GetPlayerFacing and GetPlayerFacing()
+	if facing then g.cos, g.sin = math.cos(-facing), math.sin(-facing) end
+	return g
+end
+
+-- Where a node is on the minimap: pixels from its centre, or nil when it
+-- is off the minimap.
+local function MiniSpot(g, node)
+	local east, north = (node.x - g.x) * g.w, (g.y - node.y) * g.h
+	if east * east + north * north >= (g.yards / 2) ^ 2 then return end
+	if g.cos then east, north = east * g.cos - north * g.sin, east * g.sin + north * g.cos end
+	local px, py = east * g.perYard, north * g.perYard
+	if px * px + py * py > (g.radius - 4) ^ 2 then return end
+	return px, py
+end
+
+-- 0.3.4: picking a node on the minimap. The game's tooltip for a minimap
+-- dot is GameTooltip owned by UIParent, and on Forever its text is a
+-- secret value (ApiProbe /probe tips, 2026-12-08): an addon can tell that
+-- some dot is under the mouse, never which. So new nodes can't be learned
+-- from it, but a known spot whose ring has a dot under it can be marked
+-- up: hold the mouse on the ring until the tooltip shows, and the spot is
+-- marked up and gets the marker (Pick) when the mouse leaves the minimap.
+-- Holding the mouse inside a ring for a full second with no tooltip at
+-- all marks the spot empty. A first try marked empty after a moment
+-- anywhere near the ring and cleared live nodes whose dot sat beside it;
+-- any tooltip while on the ring now counts as up instead.
+local PREFER_SECONDS = 600 -- a picked node keeps the marker this long at most
+local NEAR = 8             -- pixels from a ring's centre that count as on it
+local HOLD = 0.3           -- seconds the tooltip must show (not just passing over)
+local FLASH = 2.5          -- seconds the picked ring shows it
+local EMPTY_NEAR = 6       -- for empty the mouse must be inside the ring
+local EMPTY_HOLD = 1.0     -- for a full second, with no tooltip at all
+
+local onNode, onSince, onTip, onDone
+
+-- A minimap dot's tooltip is up.
+local function DotTooltip()
+	if not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= UIParent then return false end
+	local fs = _G.GameTooltipTextLeft1
+	local text = fs and fs:GetText()
+	if issecretvalue and issecretvalue(text) then return true end
+	-- A client that lets the name be read: it must be a node's.
+	return type(text) == "string" and ns.NodeInfo(strtrim(text)) ~= nil
+end
+
+local function HoverPick()
+	local g = MiniGeometry()
+	if not g then onNode = nil return end
+	local cx, cy = GetCursorPosition()
+	local scale = Minimap:GetEffectiveScale()
+	local mx, my = Minimap:GetCenter()
+	if not cx or not mx then return end
+	cx, cy = cx / scale - mx, cy / scale - my
+	local best, bestD
+	for _, node in ipairs(g.list) do
+		if Shown(node) then
+			local px, py = MiniSpot(g, node)
+			if px then
+				local d = math.sqrt((px - cx) ^ 2 + (py - cy) ^ 2)
+				if not bestD or d < bestD then best, bestD = node, d end
+			end
+		end
+	end
+	if not best or bestD > NEAR then onNode = nil return end
+	local now = GetTime()
+	if onNode ~= best then onNode, onSince, onTip, onDone = best, now, false, false end
+	if onDone then return end
+	if DotTooltip() then onTip = true end
+	if onTip then
+		-- A dot is there: up, and it gets the marker.
+		if now - onSince < HOLD then return end
+		onDone = true
+		flash[best] = { till = now + FLASH, up = true }
+		ns.MarkSeen(best)
+		ns.prefer = { node = best, map = g.map, till = now + PREFER_SECONDS }
+	elseif bestD <= EMPTY_NEAR and now - onSince >= EMPTY_HOLD then
+		-- A full second inside the ring and no tooltip at all: empty.
+		onDone = true
+		flash[best] = { till = now + FLASH, up = false }
+		if not ns.IsGone(best) then ns.MarkGone(g.map, best, nil, nil, true) end
+		if ns.prefer and ns.prefer.node == best then ns.prefer = nil end
+	end
+end
+
+local hovering = false   -- the mouse is over the minimap
+
+local function RefreshMinimap()
+	local n = 0
+	-- With the mouse over the minimap every known spot has its ring, also
+	-- with /lm minimap off, to see at a glance which have a dot inside.
+	local g = ns.db and (ns.db.minimap or hovering) and MiniGeometry()
+	if g then
+		for _, node in ipairs(g.list) do
 			if n >= MAX_MINI_PINS then break end
 			if Shown(node) then
-				-- East and north of you, in yards.
-				local east, north = (node.x - x) * w, (y - node.y) * h
-				if east * east + north * north < (yards / 2) ^ 2 then
-					if facing then east, north = east * cosF - north * sinF, east * sinF + north * cosF end
-					local px, py = east * perYard, north * perYard
-					if px * px + py * py <= (radius - 4) ^ 2 then
-						n = n + 1
-						local pin = MiniPin(n)
-						pin.node = node
-						pin:ClearAllPoints()
-						pin:SetPoint("CENTER", Minimap, "CENTER", px, py)
-						Look(pin.icon, node)
-						pin:Show()
-					end
+				local px, py = MiniSpot(g, node)
+				if px then
+					n = n + 1
+					local pin = MiniPin(n)
+					pin.node = node
+					pin:ClearAllPoints()
+					pin:SetPoint("CENTER", Minimap, "CENTER", px, py)
+					RingLook(pin, node)
+					pin:Show()
 				end
 			end
 		end
@@ -280,6 +408,10 @@ local EMPTY_CHECKS = 3   -- half-second checks in a row
 -- facing doesn't count, and it takes longer, so walking past isn't enough.
 local AT_SPOT = 5
 local AT_SPOT_CHECKS = 5
+-- How far the soft target really finds a node, whatever the setting says:
+-- tested on Forever 2026-12-08, with the setting at 100 a live herb was
+-- found from about 15 yards. Beyond that "nothing seen" isn't "empty".
+local SEEN_YARDS = 15
 
 local emptyChecks = setmetatable({}, { __mode = "k" })
 local target         -- the node our waypoint is on
@@ -295,7 +427,7 @@ local function SoftReach()
 	local ok, v = pcall(get, "SoftTargetInteract")
 	if not ok or (tonumber(v) or 0) < 2 then return end
 	local ok2, r = pcall(get, "SoftTargetInteractRange")
-	return math.min(tonumber(ok2 and r) or 15, 40)
+	return math.min(tonumber(ok2 and r) or SEEN_YARDS, SEEN_YARDS)
 end
 
 -- Why the last check of the marked node came out as it did, for /lm test.
@@ -452,6 +584,10 @@ local function Pick()
 			if d <= MARK_YARDS and not ns.IsGone(node) and (not bestD or d < bestD) then best, bestD = node, d end
 		end
 	end
+	-- A node you hovered on the minimap goes first (0.3.4).
+	local p = ns.prefer
+	if p and (GetTime() > p.till or p.map ~= map or ns.IsGone(p.node)) then ns.prefer, p = nil, nil end
+	if p then best = p.node end
 	if best then Aim(map, best) else Release() end
 end
 
@@ -498,6 +634,10 @@ end
 
 local markTicker = CreateFrame("Frame")
 local pickSince, drawSince = 1, 1
+-- 0.3.4: the game's waypoint pin covers the tracking dot of the node it is
+-- on, so with the mouse over the minimap our waypoint steps aside: you see
+-- whether the dot is there. It comes back when the mouse leaves.
+local peeking = false
 markTicker:SetScript("OnUpdate", function(_, dt)
 	local db = ns.db
 	if not db then return end
@@ -505,6 +645,17 @@ markTicker:SetScript("OnUpdate", function(_, dt)
 	if not db.marker or not Available() then
 		if db.navOurs then Release() else HideMark() end
 		return
+	end
+	if Minimap:IsVisible() and Minimap:IsMouseOver() then
+		if not peeking and db.navOurs then
+			peeking = true
+			if not TheirsSet() then pcall(C_Map.ClearUserWaypoint) end
+			HideMark()
+		end
+		if peeking then return end
+	elseif peeking then
+		peeking = false
+		pickSince = 1   -- put it back right away
 	end
 	pickSince, drawSince = pickSince + dt, drawSince + dt
 	if pickSince > 0.5 then
@@ -636,7 +787,11 @@ ticker:SetScript("OnUpdate", function(_, dt)
 	since = since + dt
 	if since < 0.1 then return end
 	since = 0
-	if ns.db then RefreshMinimap() end
+	if ns.db then
+		hovering = Minimap:IsVisible() and Minimap:IsMouseOver() or false
+		if hovering then HoverPick() else onNode = nil end
+		RefreshMinimap()
+	end
 end)
 
 HookMap()

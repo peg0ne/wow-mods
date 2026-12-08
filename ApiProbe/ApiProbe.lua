@@ -236,6 +236,8 @@ local function Probe()
 	if ApiProbeDB then
 		result.tradeSkill = ApiProbeDB.tradeSkill
 		result.recapAfterDeath = ApiProbeDB.recapAfterDeath
+		result.vignettes = ApiProbeDB.vignettes
+		result.minimapTips = ApiProbeDB.minimapTips
 	end
 	ApiProbeDB = result
 	return result
@@ -371,9 +373,137 @@ local function NameScan()
 	for _, hit in ipairs(hits) do out:AddMessage("  " .. hit) end
 end
 
+-- Vignettes: are gathering nodes (or anything else nearby) listed by
+-- C_VignetteInfo on Forever? If herbs and ore show up here with positions,
+-- Lantmäteriet's marker could tell which known nodes are up. Prints every
+-- vignette near you and saves them in ApiProbeDB.vignettes.
+local function Plain(v)
+	if issecretvalue and issecretvalue(v) then return "<secret>" end
+	return v
+end
+local function VignetteScan()
+	local out = DEFAULT_CHAT_FRAME
+	local V = C_VignetteInfo
+	if not V or not V.GetVignettes then
+		out:AddMessage("|cffaaaaaaApiProbe:|r C_VignetteInfo.GetVignettes finns inte.")
+		ApiProbeDB = ApiProbeDB or {}
+		ApiProbeDB.vignettes = { at = date and date("%Y-%m-%d %H:%M:%S"), missing = true, hasTable = V ~= nil }
+		return
+	end
+	local ok, list = pcall(V.GetVignettes)
+	if not ok or type(list) ~= "table" then
+		out:AddMessage("|cffaaaaaaApiProbe:|r GetVignettes gav fel: " .. tostring(list))
+		ApiProbeDB = ApiProbeDB or {}
+		ApiProbeDB.vignettes = { at = date and date("%Y-%m-%d %H:%M:%S"), error = tostring(list) }
+		return
+	end
+	local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+	local saved = { at = date and date("%Y-%m-%d %H:%M:%S"), map = map, list = {} }
+	out:AddMessage(string.format("|cffaaaaaaApiProbe:|r %d vignetter (karta %s):", #list, tostring(map)))
+	for _, guid in ipairs(list) do
+		local e = { guid = Plain(guid) }
+		local okI, info = pcall(V.GetVignetteInfo, guid)
+		if okI and type(info) == "table" then
+			for k, v in pairs(info) do
+				v = Plain(v)
+				if type(v) ~= "table" and type(v) ~= "function" and type(v) ~= "userdata" then e[k] = v end
+			end
+		end
+		if map and V.GetVignettePosition then
+			local okP, pos = pcall(V.GetVignettePosition, guid, map)
+			if okP and pos and pos.GetXY then
+				local x, y = pos:GetXY()
+				e.x, e.y = Plain(x), Plain(y)
+			end
+		end
+		table.insert(saved.list, e)
+		out:AddMessage(string.format("  %s  typ=%s atlas=%s  %s", tostring(e.name), tostring(e.type), tostring(e.atlasName),
+			(type(e.x) == "number" and type(e.y) == "number") and string.format("%.1f, %.1f", e.x * 100, e.y * 100) or "ingen position"))
+	end
+	ApiProbeDB = ApiProbeDB or {}
+	ApiProbeDB.vignettes = saved
+end
+
+-- Minimap tooltips: what the game shows while the mouse is over the
+-- minimap (Lantmäteriet reads herb and ore names from it). For 60 seconds
+-- after /probe tips, every change is recorded: whether GameTooltip is
+-- shown, its owner, its lines, the cursor's offset from the minimap's
+-- centre (pixels) and the zoom. Saved in ApiProbeDB.minimapTips.
+local tipWatch
+local function TipText(v)
+	if issecretvalue and issecretvalue(v) then return "<secret>" end
+	if type(v) == "string" then return (v:gsub("|", "!")) end
+	return tostring(v)
+end
+local function MinimapTips()
+	local out = DEFAULT_CHAT_FRAME
+	local log = { at = date and date("%Y-%m-%d %H:%M:%S"), list = {} }
+	ApiProbeDB = ApiProbeDB or {}
+	ApiProbeDB.minimapTips = log
+	local last
+	local stop = GetTime() + 60
+	tipWatch = tipWatch or CreateFrame("Frame")
+	local since = 0
+	tipWatch:SetScript("OnUpdate", function(self, dt)
+		since = since + dt
+		if since < 0.1 then return end
+		since = 0
+		if GetTime() > stop then
+			self:SetScript("OnUpdate", nil)
+			out:AddMessage(string.format("|cffaaaaaaApiProbe:|r minikartans tips: %d ändringar sparade. /reload för att spara dem på disk.", #log.list))
+			return
+		end
+		if not (Minimap and Minimap:IsMouseOver()) then return end
+		-- Every visible tooltip, not only GameTooltip: the minimap's dots may
+		-- have a tooltip frame of their own.
+		local e = { tips = {} }
+		local keys = {}
+		local fr = EnumerateFrames()
+		while fr do
+			local ok, kind = pcall(fr.GetObjectType, fr)
+			local okN, name = pcall(fr.GetName, fr)
+			name = okN and name or nil
+			local tipLike = ok and kind == "GameTooltip" or (type(name) == "string" and name:find("Tooltip"))
+			if tipLike and fr:IsVisible() then
+				local tip = { name = name or tostring(fr), kind = kind, texts = {} }
+				local okO, owner = pcall(fr.GetOwner, fr)
+				if okO and owner then tip.owner = owner.GetName and owner:GetName() or tostring(owner) end
+				for _, r in ipairs({ fr:GetRegions() }) do
+					if r.GetObjectType and r:GetObjectType() == "FontString" and r:IsVisible() then
+						local text = r:GetText()
+						-- A secret text can't even be compared: check that first.
+						if issecretvalue and issecretvalue(text) then table.insert(tip.texts, "<secret>")
+						elseif text and text ~= "" then table.insert(tip.texts, TipText(text)) end
+					end
+				end
+				table.insert(e.tips, tip)
+				table.insert(keys, tip.name .. ":" .. table.concat(tip.texts, "/"))
+			end
+			fr = EnumerateFrames(fr)
+		end
+		local key = #keys > 0 and table.concat(keys, "|") or "none"
+		local cx, cy = GetCursorPosition()
+		local scale = Minimap:GetEffectiveScale()
+		local mx, my = Minimap:GetCenter()
+		e.px = math.floor((cx / scale - mx) * 10 + 0.5) / 10
+		e.py = math.floor((cy / scale - my) * 10 + 0.5) / 10
+		e.zoom = Minimap:GetZoom()
+		e.t = math.floor((60 - (stop - GetTime())) * 100 + 0.5) / 100
+		-- Every change, and the cursor every half second while it stays.
+		if key ~= last or (#log.list > 0 and e.t - log.list[#log.list].t >= 0.5) then
+			last = key
+			if #log.list < 600 then table.insert(log.list, e) end
+		end
+	end)
+	out:AddMessage("|cffaaaaaaApiProbe:|r spelar in minikartans tips i 60 sekunder. Hovra över prickarna (levande noder, tomma ringar, vägpunkten), sedan /reload.")
+end
+
 SLASH_APIPROBE1 = "/probe"
 SlashCmdList.APIPROBE = function(msg)
 	if strtrim(msg or ""):lower() == "namn" then NameScan() return end
+	local m = strtrim(msg or ""):lower()
+	if m:sub(1, 4) == "vign" then VignetteScan() return end
+	if m == "tips" or m == "tooltip" then MinimapTips() return end
 	local r = Probe()
 	DEFAULT_CHAT_FRAME:AddMessage(string.format("|cffaaaaaaApiProbe:|r %s build %s (toc %s). %d missing: %s",
 		tostring(r.build.version), tostring(r.build.build), tostring(r.build.toc), #r.missing, table.concat(r.missing, ", ")))
