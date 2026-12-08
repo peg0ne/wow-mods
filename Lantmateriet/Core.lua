@@ -6,9 +6,9 @@
 --     soft targeting, so one at a time and only nearby), in the node's
 --     color when your skill is high enough and red when it isn't.
 --   * Every node you gather (or try to) is saved with where it was, and
---     sent to the guild. Map.lua shows the ones the guild knows on the
---     world map and the minimap, at any distance, and Map.lua can put the
---     game's waypoint, with a marker, on the nearest one.
+--     sent to the guild. Map.lua puts the game's waypoint, with a marker,
+--     on the nearest one the guild knows, and rings them on the minimap
+--     while the mouse is over it (0.3.5: no pins on the world map).
 --
 -- A node's position is yours when you start gathering it (within a few
 -- yards). A node already saved within 20 yards under the same name is the
@@ -568,7 +568,7 @@ end
 local function Help()
 	local total, maps = ns.Count()
 	Print(string.format("känner till %d fyndplatser på %d kartor.", total, maps))
-	Print("/lm glöd (lys upp noden framför dig), /lm räckvidd 15, /lm markör (spelets vägpunkt på närmaste noden; av från början), /lm tomma, /lm plockat, /lm minimap, /lm höga (röd ring på noder du inte kan plocka än), /lm karta (eller /lm karta ört, malm, lås), /lm alla (även andra yrkens noder), /lm dela, /lm test.")
+	Print("/lm glöd (lys upp noden framför dig), /lm räckvidd 15, /lm markör (spelets vägpunkt på närmaste noden; av från början), /lm tomma, /lm plockat, /lm alla (även andra yrkens noder), /lm dela, /lm test.")
 end
 
 SLASH_LANTMATERIET1 = "/lm"
@@ -582,20 +582,6 @@ SlashCmdList.LANTMATERIET = function(msg)
 		ns.SetRange(tonumber(arg))
 	elseif cmd == "markör" or cmd == "markor" or cmd == "marker" then
 		ns.SetMarker()
-	elseif cmd == "minimap" then
-		Toggle("minimap", "fyndplatserna visas på minikartan.", "fyndplatserna visas inte på minikartan.")
-	elseif cmd == "höga" or cmd == "hoga" then
-		Toggle("miniLow", "noder din färdighet inte räcker till har alltid en röd ring på minikartan.",
-			"noder din färdighet inte räcker till har ingen egen ring på minikartan.")
-	elseif cmd == "karta" then
-		-- /lm karta ört, malm, lås: one kind on the world map (0.3.3).
-		local kind = ({ ["ört"] = "mapHerb", ort = "mapHerb", malm = "mapOre", ["lås"] = "mapLock", las = "mapLock" })[arg]
-		local what = ({ mapHerb = "örterna", mapOre = "malmen", mapLock = "kistorna" })[kind]
-		if kind then
-			Toggle(kind, what .. " visas på världskartan.", what .. " visas inte på världskartan.")
-		else
-			Toggle("map", "fyndplatserna visas på världskartan.", "fyndplatserna visas inte på världskartan.")
-		end
 	elseif cmd == "alla" then
 		Toggle("all", "alla noder visas, även för yrken du inte har.", "bara noder för dina egna yrken visas.")
 	elseif cmd == "dela" then
@@ -627,12 +613,14 @@ events:SetScript("OnEvent", function(_, event, ...)
 		ns.db = db
 		db.nodes = db.nodes or {}
 		db.learned = db.learned or {}
-		for _, key in ipairs({ "glow", "minimap", "miniLow", "map", "mapHerb", "mapOre", "mapLock", "share", "skipEmpty", "guildGone" }) do
+		for _, key in ipairs({ "glow", "share", "skipEmpty", "guildGone" }) do
 			if db[key] == nil then db[key] = true end
 		end
 		-- The marker takes over the game's waypoint: only for those who ask.
 		if db.marker == nil then db.marker = false end
 		db.range = db.range or 15
+		-- 0.3.5: the map and minimap pins are gone, and their settings.
+		for _, key in ipairs({ "minimap", "miniLow", "map", "mapHerb", "mapOre", "mapLock" }) do db[key] = nil end
 		return
 	end
 	if not db then return end

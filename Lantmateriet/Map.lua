@@ -1,177 +1,20 @@
--- Lantmäteriet: the nodes the guild knows, as pins on the world map and the
--- minimap. A pin is the node's icon, bright when you can gather it and dim
--- when your skill is too low; hover it for the name, what it needs and who
--- found it when. Only your own professions' nodes unless /lm alla.
+-- Lantmäteriet: the nodes the guild knows, on the minimap while the mouse
+-- is over it (a ring per known spot, placed by its distance in yards; the
+-- minimap's size in yards depends on its zoom and on whether you are
+-- indoors), and the marker in the world on the nearest one. Only your own
+-- professions' nodes unless /lm alla.
 --
--- World map: like Eniro's dots, a node on a zone map also shows on the
--- continent (through C_Map.GetMapRectOnMap), and on OpenMap's stitched map
--- through OpenMapAPI. Minimap: nodes on the map you are on, placed by their
--- distance in yards; the minimap's size in yards depends on its zoom and
--- on whether you are indoors.
+-- 0.3.5: no pins on the world map and no rings on the minimap at other
+-- times; the saved nodes are data for the marker and the hover.
 
 local _, ns = ...
 
 ---------------------------------------------------------------------------
 -- Shared.
 
-local function Look(icon, node)
-	local kind, need = ns.NodeInfo(node.name)
-	icon:SetTexture(ns.ICON[kind])
-	local can = ns.CanGather(ns.Status(kind, need))
-	icon:SetDesaturated(not can)
-	icon:SetAlpha(can and 1 or 0.5)
-end
-
-local function Ago(t)
-	local days = math.floor((GetServerTime() - (t or 0)) / 86400)
-	if days <= 0 then return "i dag" end
-	if days == 1 then return "i går" end
-	return days .. " dagar sedan"
-end
-
-local function Tip(self)
-	local node = self.node
-	if not node then return end
-	local kind, need = ns.NodeInfo(node.name)
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:AddLine(node.name)
-	local c = ns.STATUS_COLOR[ns.Status(kind, need)]
-	GameTooltip:AddLine(ns.NeedText(kind, need), c[1], c[2], c[3])
-	local who = node.mine and "dig" or (node.by or "någon i gillet")
-	GameTooltip:AddLine("Senast sedd av " .. who .. ", " .. Ago(node.t), 0.7, 0.7, 0.7)
-	GameTooltip:Show()
-end
-
 local function Shown(node)
 	local kind = ns.NodeInfo(node.name)
 	return kind and ns.ShowKind(kind)
-end
-
--- On the world map each kind can be switched off on its own (0.3.3:
--- db.mapHerb, db.mapOre, db.mapLock; /lm karta ört, malm, lås).
-local MAP_KEY = { [ns.HERB] = "mapHerb", [ns.ORE] = "mapOre", [ns.LOCK] = "mapLock" }
-
-local function ShownOnMap(node)
-	local kind = ns.NodeInfo(node.name)
-	return kind and ns.ShowKind(kind) and ns.db[MAP_KEY[kind]] ~= false
-end
-
----------------------------------------------------------------------------
--- World map.
-
-local mapPins, canvas = {}, nil
-
-local function Canvas()
-	if canvas then return canvas end
-	local scroll = WorldMapFrame and WorldMapFrame.ScrollContainer
-	canvas = scroll and scroll.Child
-	return canvas
-end
-
--- Where a map's rectangle falls on the map being viewed: minX, maxX,
--- minY, maxY, or nil when it isn't on it.
-local function Rect(map, viewed)
-	if map == viewed then return 0, 1, 0, 1 end
-	if not C_Map.GetMapRectOnMap then return end
-	local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, map, viewed)
-	if not ok or not minX or maxX == minX then return end
-	return minX, maxX, minY, maxY
-end
-
-local function Stitched()
-	local api = OpenMapAPI
-	if not api or not api.IsStitched or not api.WorldFromMap or not api.MapFromWorld then return false end
-	local ok, on = pcall(api.IsStitched)
-	return ok and on or false
-end
-
--- On OpenMap's stitched map: where a node falls, past the map's edges too.
-local function StitchedSpot(map, x, y, viewed)
-	local ok, u, v = pcall(OpenMapAPI.WorldFromMap, map, x, y)
-	if not ok or not u then return end
-	local ok2, px, py = pcall(OpenMapAPI.MapFromWorld, viewed, u, v)
-	if ok2 and px and px > -3 and px < 4 and py > -3 and py < 4 then return px, py end
-end
-
-local function PinLevel(c)
-	local level = c:GetFrameLevel() + 400
-	local art = OpenMapAPI and OpenMapAPI.ArtTopLevel and OpenMapAPI.ArtTopLevel()
-	if type(art) == "number" and art + 4 > level then level = art + 4 end
-	return level
-end
-
-local function MapPin(i)
-	local pin = mapPins[i]
-	if pin then return pin end
-	pin = CreateFrame("Frame", nil, Canvas())
-	pin.icon = pin:CreateTexture(nil, "OVERLAY")
-	pin.icon:SetAllPoints()
-	pin:EnableMouse(true)
-	pin:SetScript("OnEnter", Tip)
-	pin:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	mapPins[i] = pin
-	return pin
-end
-
-local MAX_MAP_PINS = 600
-
-local function RefreshMap()
-	local c = Canvas()
-	if not c or not WorldMapFrame:IsShown() then return end
-	local n = 0
-	local viewed = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
-	local w, h = c:GetSize()
-	if ns.db.map and viewed and w and w > 0 then
-		local scale = c:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		local size = 12 / scale
-		local level = PinLevel(c)
-		local stitched = Stitched()
-		for map, list in pairs(ns.db.nodes) do
-			local minX, maxX, minY, maxY
-			if not stitched then minX, maxX, minY, maxY = Rect(map, viewed) end
-			for _, node in ipairs((stitched or minX) and list or {}) do
-				if n >= MAX_MAP_PINS then break end
-				if ShownOnMap(node) then
-					local px, py
-					if stitched then
-						px, py = StitchedSpot(map, node.x, node.y, viewed)
-					else
-						px, py = minX + node.x * (maxX - minX), minY + node.y * (maxY - minY)
-						if px < 0 or px > 1 or py < 0 or py > 1 then px = nil end
-					end
-					if px then
-						n = n + 1
-						local pin = MapPin(n)
-						pin.node = node
-						pin:SetSize(size, size)
-						if pin:GetFrameLevel() ~= level and not InCombatLockdown() then pin:SetFrameLevel(level) end
-						pin:ClearAllPoints()
-						pin:SetPoint("CENTER", c, "TOPLEFT", px * w, -py * h)
-						Look(pin.icon, node)
-						pin:Show()
-					end
-				end
-			end
-		end
-	end
-	for i = n + 1, #mapPins do mapPins[i]:Hide() end
-end
-
-local hooked = false
-local function HookMap()
-	if hooked or not WorldMapFrame then return end
-	hooked = true
-	local elapsed = 0
-	WorldMapFrame:HookScript("OnUpdate", function(_, dt)
-		elapsed = elapsed + dt
-		if elapsed > 0.5 then
-			elapsed = 0
-			RefreshMap()
-		end
-	end)
-	WorldMapFrame:HookScript("OnHide", function()
-		for _, pin in ipairs(mapPins) do pin:Hide() end
-	end)
 end
 
 ---------------------------------------------------------------------------
@@ -187,7 +30,7 @@ local miniPins = {}
 -- 0.3.4: on the minimap a pin is a hollow ring in the node's color, so the
 -- game's own tracking dot shows in the middle: a ring with a dot is a live
 -- node, an empty ring an empty spot. The ring takes no mouse, so hovering
--- the dot gives the game's tooltip (the world map's pins keep ours).
+-- the dot gives the game's tooltip.
 local RING = "Interface\\AddOns\\Lantmateriet\\Media\\Ring"
 
 local function MiniPin(i)
@@ -350,16 +193,14 @@ local hovering = false   -- the mouse is over the minimap
 
 local function RefreshMinimap()
 	local n = 0
-	-- With the mouse over the minimap every known spot has its ring, also
-	-- with /lm minimap off, to see at a glance which have a dot inside.
-	-- With /lm höga (db.miniLow) the nodes your skill is too low for keep
-	-- a red ring at all times, so a tracking dot in one is one to leave.
-	local all = ns.db and (ns.db.minimap or hovering)
-	local g = ns.db and (all or ns.db.miniLow) and MiniGeometry()
+	-- Only with the mouse over the minimap: every known spot has its ring,
+	-- to see at a glance which have a dot inside (0.3.5: no rings at other
+	-- times; /lm minimap and /lm höga are gone).
+	local g = ns.db and hovering and MiniGeometry()
 	if g then
 		for _, node in ipairs(g.list) do
 			if n >= MAX_MINI_PINS then break end
-			if Shown(node) and (all or ns.Status(ns.NodeInfo(node.name)) == "low") then
+			if Shown(node) then
 				local px, py = MiniSpot(g, node)
 				if px then
 					n = n + 1
@@ -780,7 +621,6 @@ end
 
 function ns.RefreshPins()
 	if not ns.db then return end
-	RefreshMap()
 	RefreshMinimap()
 end
 
@@ -796,13 +636,3 @@ ticker:SetScript("OnUpdate", function(_, dt)
 		RefreshMinimap()
 	end
 end)
-
-HookMap()
-if not hooked then
-	local waiter = CreateFrame("Frame")
-	waiter:RegisterEvent("ADDON_LOADED")
-	waiter:SetScript("OnEvent", function(self)
-		HookMap()
-		if hooked then self:UnregisterAllEvents() end
-	end)
-end
