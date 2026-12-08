@@ -1061,7 +1061,7 @@ local SETTINGS = {
 		{ key = "stand", label = "Stå och sitt om vartannat", default = true, under = "on", slash = { "FOLKHALSOMYNDIGHETEN", "stå på", "stå av" },
 			tip = "För ståbord: påminner dig att höja bordet och spela stående, och att sätta dig igen efter en stund. Klicka på ikonen när du byter." },
 		{ key = "sitMin", label = "Res dig efter (min)", default = 80, under = "stand", steps = { 20, 150, "FOLKHALSOMYNDIGHETEN", "tid sitt" } },
-		{ key = "standMin", label = "Sätt dig efter (min)", default = 60, under = "stand", steps = { 15, 120, "FOLKHALSOMYNDIGHETEN", "tid stå" } },
+		{ key = "standMin", label = "Sätt dig efter (min)", default = 30, under = "stand", steps = { 15, 120, "FOLKHALSOMYNDIGHETEN", "tid stå" } },
 		{ key = "eyes", label = "Vila ögonen (20-20-20)", default = true, under = "on", slash = { "FOLKHALSOMYNDIGHETEN", "ögon på", "ögon av" } },
 		{ key = "water", label = "Drick vatten", default = true, under = "on", slash = { "FOLKHALSOMYNDIGHETEN", "vatten på", "vatten av" } },
 		{ key = "stretch", label = "Sträck på dig", default = true, under = "on", slash = { "FOLKHALSOMYNDIGHETEN", "sträck på", "sträck av" } },

@@ -36,8 +36,9 @@ local DEFAULTS = {
 	stand = true, eyes = true, water = true, stretch = true, breathe = false,
 	instBreaks = true, flight = true, drinkAlong = true,
 	-- Twice the desktop HUD's times: players in the middle of something
-	-- would skip most reminders otherwise.
-	sitMin = 80, standMin = 60, eyesMin = 40, waterMin = 60, stretchMin = 100, breatheMin = 120,
+	-- would skip most reminders otherwise. Standing is the exception: an
+	-- hour on your feet is long, so it keeps the HUD's 30 min.
+	sitMin = 80, standMin = 30, eyesMin = 40, waterMin = 60, stretchMin = 100, breatheMin = 120,
 	eyesSec = 20, breatheCycles = 4, breathePhase = 4,
 	snoozeMin = 5, awayMin = 15, waterGoal = 8, standGoal = 120,
 }
@@ -965,6 +966,11 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 			for k, v in pairs(old) do
 				if db[k] == v then db[k] = DEFAULTS[k] end
 			end
+		end
+		-- 0.1.2 halved the standing time; a saved 60 was the old default.
+		if not db.stand30 then
+			db.stand30 = true
+			if db.standMin == 60 then db.standMin = DEFAULTS.standMin end
 		end
 		for k, v in pairs(DEFAULTS) do
 			if db[k] == nil then db[k] = v end
