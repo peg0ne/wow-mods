@@ -352,11 +352,14 @@ local function RefreshMinimap()
 	local n = 0
 	-- With the mouse over the minimap every known spot has its ring, also
 	-- with /lm minimap off, to see at a glance which have a dot inside.
-	local g = ns.db and (ns.db.minimap or hovering) and MiniGeometry()
+	-- With /lm höga (db.miniLow) the nodes your skill is too low for keep
+	-- a red ring at all times, so a tracking dot in one is one to leave.
+	local all = ns.db and (ns.db.minimap or hovering)
+	local g = ns.db and (all or ns.db.miniLow) and MiniGeometry()
 	if g then
 		for _, node in ipairs(g.list) do
 			if n >= MAX_MINI_PINS then break end
-			if Shown(node) then
+			if Shown(node) and (all or ns.Status(ns.NodeInfo(node.name)) == "low") then
 				local px, py = MiniSpot(g, node)
 				if px then
 					n = n + 1

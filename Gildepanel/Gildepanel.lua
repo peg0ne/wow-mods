@@ -1040,6 +1040,8 @@ local SETTINGS = {
 		{ key = "guildGone", label = "Dela plockade noder med gillet", default = true, under = "marker",
 			tip = "Det du plockar (och platser du ser är tomma) hoppar gillets markörer över, och tvärtom." },
 		{ key = "minimap", label = "Fyndplatser på minikartan", default = true },
+		{ key = "miniLow", label = "Röd ring på noder du inte kan plocka än", default = true,
+			tip = "På minikartan, också när fyndplatserna är av: en prick i en röd ring är för hög nivå för dig." },
 		{ key = "map", label = "Fyndplatser på världskartan", default = true },
 		{ key = "mapHerb", label = "Örter", default = true, under = "map" },
 		{ key = "mapOre", label = "Malm", default = true, under = "map" },

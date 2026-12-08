@@ -568,7 +568,7 @@ end
 local function Help()
 	local total, maps = ns.Count()
 	Print(string.format("känner till %d fyndplatser på %d kartor.", total, maps))
-	Print("/lm glöd (lys upp noden framför dig), /lm räckvidd 15, /lm markör (spelets vägpunkt på närmaste noden; av från början), /lm tomma, /lm plockat, /lm minimap, /lm karta (eller /lm karta ört, malm, lås), /lm alla (även andra yrkens noder), /lm dela, /lm test.")
+	Print("/lm glöd (lys upp noden framför dig), /lm räckvidd 15, /lm markör (spelets vägpunkt på närmaste noden; av från början), /lm tomma, /lm plockat, /lm minimap, /lm höga (röd ring på noder du inte kan plocka än), /lm karta (eller /lm karta ört, malm, lås), /lm alla (även andra yrkens noder), /lm dela, /lm test.")
 end
 
 SLASH_LANTMATERIET1 = "/lm"
@@ -584,6 +584,9 @@ SlashCmdList.LANTMATERIET = function(msg)
 		ns.SetMarker()
 	elseif cmd == "minimap" then
 		Toggle("minimap", "fyndplatserna visas på minikartan.", "fyndplatserna visas inte på minikartan.")
+	elseif cmd == "höga" or cmd == "hoga" then
+		Toggle("miniLow", "noder din färdighet inte räcker till har alltid en röd ring på minikartan.",
+			"noder din färdighet inte räcker till har ingen egen ring på minikartan.")
 	elseif cmd == "karta" then
 		-- /lm karta ört, malm, lås: one kind on the world map (0.3.3).
 		local kind = ({ ["ört"] = "mapHerb", ort = "mapHerb", malm = "mapOre", ["lås"] = "mapLock", las = "mapLock" })[arg]
@@ -624,7 +627,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 		ns.db = db
 		db.nodes = db.nodes or {}
 		db.learned = db.learned or {}
-		for _, key in ipairs({ "glow", "minimap", "map", "mapHerb", "mapOre", "mapLock", "share", "skipEmpty", "guildGone" }) do
+		for _, key in ipairs({ "glow", "minimap", "miniLow", "map", "mapHerb", "mapOre", "mapLock", "share", "skipEmpty", "guildGone" }) do
 			if db[key] == nil then db[key] = true end
 		end
 		-- The marker takes over the game's waypoint: only for those who ask.
