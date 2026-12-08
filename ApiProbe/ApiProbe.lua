@@ -54,6 +54,10 @@ local NAMES = {
 	"UiMapPoint", "UiMapPoint.CreateFromCoordinates", "SuperTrackedFrame", "UnitPosition", "GetCameraZoom",
 	"GetCameraPosition", "GetCameraFacing", "GetCameraPitch", "C_Camera", "WorldToScreen", "C_WorldToScreen",
 	"IsMouseButtonDown", "GetPlayerFacing", "C_Minimap", "C_Minimap.GetTrackingInfo", "C_NamePlate.GetNamePlateForUnit",
+	-- round 5: talents (Boverket)
+	"GetNumTalentTabs", "GetTalentTabInfo", "GetNumTalents", "GetTalentInfo", "GetTalentPrereqs", "LearnTalent",
+	"UnitCharacterPoints", "GetUnspentTalentPoints", "C_ClassTalents", "C_Traits", "PlayerTalentFrame", "ClassTalentFrame",
+	"PlayerTalentFrame_Update", "TalentFrame_Update", "PanelTemplates_GetSelectedTab", "GameTooltip.SetTalent",
 }
 
 -- Events that may or may not exist on this client.

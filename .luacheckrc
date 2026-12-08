@@ -25,6 +25,7 @@ globals = {
 	"SakerhetspolisenDB", "SLASH_SAKERHETSPOLISEN1", "SLASH_SAKERHETSPOLISEN2",
 	"FolkhalsomyndighetenDB", "SLASH_FOLKHALSOMYNDIGHETEN1", "SLASH_FOLKHALSOMYNDIGHETEN2",
 	"SpelinspektionenDB", "SLASH_SPELINSPEKTIONEN1", "SLASH_SPELINSPEKTIONEN2",
+	"BoverketDB", "BoverketCharDB", "SLASH_BOVERKET1", "SLASH_BOVERKET2", "SLASH_BOVERKET3",
 	-- Opening the color picker sets its fields (Bolagsverket).
 	"ColorPickerFrame", "StaticPopupDialogs",
 }
@@ -32,6 +33,8 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
+	-- Talents and the talent window (Boverket).
+	"C_ClassTalents", "C_Traits", "GetSpecialization", "PlayerSpellsFrame", "ClassTalentFrame",
 	-- The quest window's items (Spelinspektionen).
 	"GetQuestItemInfo", "GetNumQuestItems", "GetNumQuestRewards",
 	-- AFK, flight paths and the taskbar flash (Folkhälsomyndigheten).

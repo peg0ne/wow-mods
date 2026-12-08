@@ -943,6 +943,7 @@ local WINDOWS = {
 	{ "Konsumentverket", "Sök utrustning", "KONSUMENTVERKET", "sök" },
 	{ "PTS", "Chattkanaler", "PTS" },
 	{ "Spelinspektionen", "Darkmoon Faire", "SPELINSPEKTIONEN" },
+	{ "Boverket", "Talangplan", "BOVERKET" },
 }
 
 -- invert: the addon stores "quiet", the box shows the opposite.
@@ -1071,6 +1072,10 @@ local SETTINGS = {
 			tip = "En påminnelse som snart är dags kommer direkt när du flyger." },
 		{ key = "drinkAlong", label = "Drick när din gubbe dricker", default = true, under = "on" },
 		{ key = "sound", label = "Med ljud", default = true, under = "on" },
+	} },
+	{ addon = "Boverket", tab = "game", title = "Boverket", db = "BoverketDB", items = {
+		{ key = "remind", label = "Säg nästa talang när du har poäng att sätta", default = true,
+			tip = "En rad i chatten med nästa talang i din plan (/bov) när du går upp en nivå och vid inloggning." },
 	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {
 		{ key = "warn", label = "Förvarna innan skatteställningen sjunker", default = true },
