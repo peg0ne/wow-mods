@@ -42,7 +42,7 @@ read_globals = {
 	"LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "UnitXP", "UnitXPMax", "UnitIsFeignDeath", "GetInstanceInfo", "UnitHealth", "UnitAffectingCombat", "tContains",
 	"COMBATLOG_HONORGAIN", "COMBATLOG_HONORGAIN_NO_RANK",
 	"UnitQuestTrivialLevelRange", "GetQuestGreenRange", "QuestDifficultyColors", "GetServerTime", "GossipFrame", "InCombatLockdown", "IsMounted", "SuperTrackedFrame", "QuestFrame",
-	"AcceptQuest", "Ambiguate", "BackdropTemplateMixin", "BokforingFrame", "BokforingDB", "Auctionator", "C_AuctionHouse", "AuctionHouseFrame", "ChatEdit_InsertLink", "GetItemStats", "GetItemInfoInstant", "ITEM_QUALITY_COLORS", "StaticPopup_Show", "OKAY", "CANCEL", "YES", "NO", "MenuUtil", "ReloadUI",
+	"AcceptQuest", "Ambiguate", "BackdropTemplateMixin", "BokforingFrame", "BokforingDB", "Auctionator", "C_AuctionHouse", "AuctionHouseFrame", "ChatEdit_InsertLink", "GetItemStats", "GetItemInfoInstant", "ITEM_QUALITY_COLORS", "StaticPopup_Show", "OKAY", "CANCEL", "MenuUtil", "ReloadUI",
 	"GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemInfo", "C_MerchantFrame", "GetItemCount", "ProfessionsFrame", "TradeSkillFrame",
 	"COMBATLOG_OBJECT_REACTION_HOSTILE", "COMBATLOG_OBJECT_TYPE_GUARDIAN", "CompactUnitFrame_UpdateName", "PartyFrame", "UnitInParty", "UnitInRaid", "UnitIsInMyGuild", "UnitIsUnit",
 	"COMBATLOG_OBJECT_TYPE_PET", "COMBATLOG_OBJECT_TYPE_PLAYER", "COMBATLOG_XPGAIN_FIRSTPERSON",

@@ -32,7 +32,6 @@ ns.Print = Print
 local function CharKey()
 	return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
 end
-ns.CharKey = CharKey
 
 ---------------------------------------------------------------------------
 -- Money and prices.
@@ -230,9 +229,6 @@ local function ReadRecipes()
 	db.chars[CharKey()] = char
 	char[profession] = { at = time(), recipes = recipes }
 	ns.current = profession
-	-- The profession whose window is open now: the queue crafts only from it.
-	ns.openProfession = profession
-	if ns.RefreshQueue then ns.RefreshQueue() end
 	if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
@@ -294,7 +290,6 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		db.vendor = db.vendor or {}
 		db.vendorAt = db.vendorAt or {}
 		db.chars = db.chars or {}
-		db.queue = db.queue or {}
 		-- 0.2.5 opens only with /konsument by default. Before, the old default
 		-- (on) was written into the saved settings, so switch it off once.
 		if not db.autoOff then db.auto, db.autoOff = nil, true end
@@ -317,9 +312,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 		if ns.ShowProfessionButton then pcall(ns.ShowProfessionButton) end
 		if db.auto and ns.ShowBesideProfession then C_Timer.After(0.4, ns.ShowBesideProfession) end
 	elseif event == "TRADE_SKILL_CLOSE" then
-		ns.openProfession = nil
 		if ns.ProfessionClosed then ns.ProfessionClosed() end
-		if ns.RefreshQueue then ns.RefreshQueue() end
 	else
 		ReadSoon()
 	end
@@ -338,11 +331,9 @@ SlashCmdList.KONSUMENTVERKET = function(msg)
 		Print("fönstret öppnas bredvid yrkesfönstret igen, där det finns plats.")
 	elseif msg == "sök" or msg == "sok" then
 		ns.ToggleSearch()
-	elseif msg == "kö" or msg == "ko" then
-		ns.ToggleQueue()
 	elseif msg == "" then
 		ns.ToggleWindow()
 	else
-		Print("/konsument visar vad dina recept är värda hos en handlare, /konsument sök söker utrustning med den statistik du väljer, bland det dina recept gör och i auktionshuset, /konsument kö visar tillverkningskön (högerklicka ett recept för att lägga det där), /konsument auto slår på eller av att fönstret öppnas bredvid yrkesfönstret (av från början) (flytta det så öppnas det där nästa gång; /konsument plats glömmer platsen). Öppna yrkesfönstret en gång för att läsa in recepten, och handlare för att lära dig vad de tar för reagenserna.")
+		Print("/konsument visar vad dina recept är värda hos en handlare, /konsument sök söker utrustning med den statistik du väljer, bland det dina recept gör och i auktionshuset, /konsument auto slår på eller av att fönstret öppnas bredvid yrkesfönstret (av från början) (flytta det så öppnas det där nästa gång; /konsument plats glömmer platsen). Öppna yrkesfönstret en gång för att läsa in recepten, och handlare för att lära dig vad de tar för reagenserna.")
 	end
 end
