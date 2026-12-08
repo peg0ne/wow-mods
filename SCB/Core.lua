@@ -33,7 +33,8 @@ end
 ns.Print = Print
 
 local function Plain(v)
-	if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+	-- Ask about secrecy first: a secret value can't even be compared with nil.
+	if (issecretvalue and issecretvalue(v)) or v == nil then return nil end
 	return v
 end
 
@@ -182,6 +183,9 @@ local function OnFigures(sender, f)
 end
 
 local function OnAddonMessage(prefix, msg, channel, sender)
+	-- In instances the client may hand over a hidden (secret) sender or text,
+	-- which can't be compared or split: skip such messages.
+	if issecretvalue and (issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(sender)) then return end
 	if prefix ~= ns.PREFIX or channel ~= "GUILD" or not char or not ns.InOurGuild() then return end
 	sender = ns.Short(sender)
 	if not sender or ns.IsMe(sender) then return end

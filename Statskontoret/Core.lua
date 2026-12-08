@@ -228,11 +228,12 @@ end
 function S.SendAddon(prefix, msg, channel, target)
 	channel = channel or "GUILD"
 	if channel == "GUILD" and not IsInGuild() then return end
-	if C_ChatInfo and C_ChatInfo.SendAddonMessage then
-		return C_ChatInfo.SendAddonMessage(prefix, msg, channel, target)
-	elseif SendAddonMessage then
-		return SendAddonMessage(prefix, msg, channel, target)
-	end
+	-- Protected: the client can refuse addon chat in some instance fights,
+	-- and a refused send must not break the caller.
+	local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+	if not send then return end
+	local ok, result = pcall(send, prefix, msg, channel, target)
+	if ok then return result end
 end
 
 -- In a battleground or arena: deaths and enemy players there are part of

@@ -3,7 +3,7 @@
 ## Category: offentlig sekt
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## Notes: Where your guild is, for offentlig sekt: /eniro lists online members by zone and level, with whisper and invite buttons. Members who turn on position sharing show on the world map with their distance from you. A search box on the world map finds zones, cities, dungeons and guildmates.
-## Version: 0.4.2
+## Version: 0.4.3
 ## Dependencies: Statskontoret
 ## SavedVariablesPerCharacter: EniroCharDB
 Core.lua

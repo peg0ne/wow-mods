@@ -310,7 +310,7 @@ local function OnDeath(r)
 		C_Timer.After(2, function()
 			-- Newer clients moved it into C_ChatInfo.
 			local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-			if send then send(GuildLine(text), "GUILD") end
+			if send then pcall(send, GuildLine(text), "GUILD") end
 		end)
 	end
 end
@@ -340,7 +340,7 @@ local function OnLevelUp(level)
 		-- Same wait as the obituary, so the others hide the copy.
 		C_Timer.After(2, function()
 			local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-			if send and IsInGuild() then send(GuildLine(text, "Familjenytt"), "GUILD") end
+			if send and IsInGuild() then pcall(send, GuildLine(text, "Familjenytt"), "GUILD") end
 		end)
 	end
 end
@@ -365,7 +365,8 @@ end
 local petGUID, petLevel
 
 local function Plain(v)
-	if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+	-- Ask about secrecy first: a secret value can't even be compared with nil.
+	if (issecretvalue and issecretvalue(v)) or v == nil then return nil end
 	return v
 end
 
@@ -390,7 +391,7 @@ local function ReadPet()
 	if text and db.guildChat then
 		C_Timer.After(2, function()
 			local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-			if send and IsInGuild() then send(GuildLine(text, "Familjenytt"), "GUILD") end
+			if send and IsInGuild() then pcall(send, GuildLine(text, "Familjenytt"), "GUILD") end
 		end)
 	end
 end

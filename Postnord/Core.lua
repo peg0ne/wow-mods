@@ -57,6 +57,9 @@ local function Notice()
 end
 
 local function OnMessage(prefix, msg, channel)
+	-- In instances the client may hand over a hidden (secret) sender or text,
+	-- which can't be compared or split: skip such messages.
+	if issecretvalue and (issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(channel)) then return end
 	if prefix ~= PREFIX or channel ~= "GUILD" or not mine then return end
 	local kind, version = strsplit(";", msg or "")
 	if kind ~= "V" or Number(version) == 0 then return end

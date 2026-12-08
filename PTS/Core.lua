@@ -23,7 +23,8 @@ local function Print(text)
 end
 
 local function Plain(v)
-	if v == nil or (issecretvalue and issecretvalue(v)) then return nil end
+	-- Ask about secrecy first: a secret value can't even be compared with nil.
+	if (issecretvalue and issecretvalue(v)) or v == nil then return nil end
 	return v
 end
 
