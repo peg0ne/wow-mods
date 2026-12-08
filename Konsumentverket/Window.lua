@@ -79,7 +79,7 @@ local function ShowTooltip(row)
 	GameTooltip:AddDoubleLine("Vinst", Profit(v), 1, 0.82, 0, 1, 1, 1)
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine("Varje reagens kostar det billigaste av |cff80c0ffhandlare|r och |cffffc040AH|r (Auctionators senaste skanning).", 0.7, 0.7, 0.7, true)
-	GameTooltip:AddLine("Högerklicka för att lägga reagenserna i en inköpslista i Auctionator.", 0.7, 0.7, 0.7, true)
+	GameTooltip:AddLine("Högerklicka för att lägga receptet i tillverkningskön eller reagenserna i en inköpslista i Auctionator.", 0.7, 0.7, 0.7, true)
 	GameTooltip:Show()
 end
 
@@ -161,6 +161,11 @@ local function Build()
 	search:SetPoint("TOPRIGHT", -24, -404 + dy)
 	search:SetScript("OnClick", function() ns.ToggleSearch() end)
 
+	frame.queue = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	frame.queue:SetSize(100, 22)
+	frame.queue:SetPoint("RIGHT", search, "LEFT", -6, 0)
+	frame.queue:SetScript("OnClick", function() ns.ToggleQueue() end)
+
 	frame:EnableMouseWheel(true)
 	frame:SetScript("OnMouseWheel", function(_, delta)
 		offset = math.max(0, math.min(offset - delta, #list - ROWS))
@@ -187,6 +192,7 @@ function ns.RefreshWindow()
 	Tabs(professions)
 	if frame.tabs and ns.current then frame.tabs:Select(ns.current) end
 	frame.only:SetChecked(db.skillOnly)
+	frame.queue:SetText(ns.QueueLabel())
 
 	list = {}
 	local saved = ns.current and char[ns.current]
@@ -296,6 +302,12 @@ function ns.ShowProfessionButton()
 	profButton:SetScript("OnClick", function()
 		if frame and frame:IsShown() then frame:Hide() else ns.ShowBesideProfession() end
 	end)
+	-- And left of it the queue's (0.4): "Kö (3)", opens the queue window.
+	ns.profQueueButton = CreateFrame("Button", nil, pf, "UIPanelButtonTemplate")
+	ns.profQueueButton:SetSize(70, 22)
+	ns.profQueueButton:SetPoint("RIGHT", profButton, "LEFT", -2, 0)
+	ns.profQueueButton:SetText(ns.QueueLabel())
+	ns.profQueueButton:SetScript("OnClick", function() ns.ToggleQueue() end)
 end
 
 ---------------------------------------------------------------------------
@@ -322,29 +334,36 @@ local function Loaded(item)
 	return C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(item)
 end
 
-function ns.Shop(rec, crafts, tries)
+-- Buys the reagents for several recipes at once (0.4, for the queue):
+-- jobs is { { rec, crafts }, ... }; the bags are counted once against the
+-- sum, so a reagent two recipes share isn't taken off twice.
+function ns.ShopList(jobs, listName, what, tries)
 	local useOwned = ns.DB().useOwned ~= false
-	local buy, unknown = {}, false
-	for _, r in ipairs(rec.reagents) do
-		local n = r[2] * crafts - (useOwned and ns.Have(r[1]) or 0)
+	local need, buy, unknown = {}, {}, false
+	for _, job in ipairs(jobs) do
+		for _, r in ipairs(job[1].reagents or {}) do
+			need[r[1]] = (need[r[1]] or 0) + r[2] * job[2]
+		end
+	end
+	for item, total in pairs(need) do
+		local n = total - (useOwned and ns.Have(item) or 0)
 		if n > 0 then
-			buy[r[1]] = (buy[r[1]] or 0) + n
-			if not Loaded(r[1]) then
+			buy[item] = n
+			if not Loaded(item) then
 				unknown = true
-				ns.ItemName(r[1])
+				ns.ItemName(item)
 			end
 		end
 	end
 	-- Names the game has not loaded yet: ask for them and try again shortly.
 	if unknown and (tries or 0) < 10 then
-		C_Timer.After(0.3, function() ns.Shop(rec, crafts, (tries or 0) + 1) end)
+		C_Timer.After(0.3, function() ns.ShopList(jobs, listName, what, (tries or 0) + 1) end)
 		return
 	end
 	if not next(buy) then
-		ns.Print(string.format("du har redan allt till %d x %s i väskorna.", crafts, rec.name or "?"))
+		ns.Print(string.format("du har redan allt till %s i väskorna.", what))
 		return
 	end
-	local listName = string.format("Konsumentverket: %s x%d", rec.name or "?", crafts)
 	local terms, ah, vendor, total = {}, {}, {}, 0
 	for item, n in pairs(buy) do
 		local name = ns.ItemName(item)
@@ -374,6 +393,11 @@ function ns.Shop(rec, crafts, tries)
 	ns.Print(string.format("ungefär %s i allt%s.", ns.Money(total), useOwned and ", det du har i väskorna avdraget" or ""))
 end
 
+function ns.Shop(rec, crafts)
+	ns.ShopList({ { rec, crafts } }, string.format("Konsumentverket: %s x%d", rec.name or "?", crafts),
+		string.format("%d x %s", crafts, rec.name or "?"))
+end
+
 StaticPopupDialogs.KONSUMENTVERKET_CRAFTS = {
 	text = "Hur många av %s?",
 	button1 = OKAY,
@@ -385,7 +409,7 @@ StaticPopupDialogs.KONSUMENTVERKET_CRAFTS = {
 	OnAccept = function(self, data)
 		local box = self.editBox or self.EditBox
 		local n = tonumber(box:GetText())
-		if n and n >= 1 and n <= 1000 then ns.Shop(data, math.floor(n)) else ns.Print("skriv ett antal, 1 till 1000.") end
+		if n and n >= 1 and n <= 1000 then data.action(data.rec, math.floor(n)) else ns.Print("skriv ett antal, 1 till 1000.") end
 	end,
 	EditBoxOnEnterPressed = function(box)
 		local popup = box:GetParent()
@@ -395,23 +419,31 @@ StaticPopupDialogs.KONSUMENTVERKET_CRAFTS = {
 	EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
 }
 
-local function Ask(rec)
-	local dialog = StaticPopup_Show("KONSUMENTVERKET_CRAFTS", rec.name or "?", nil, rec)
+-- Asks how many, then calls action(rec, n); start is the number filled in.
+function ns.AskCount(rec, action, start)
+	local dialog = StaticPopup_Show("KONSUMENTVERKET_CRAFTS", rec.name or "?", nil, { rec = rec, action = action })
 	local box = dialog and (dialog.editBox or dialog.EditBox)
 	if box then
-		box:SetText("1")
+		box:SetText(tostring(start or 1))
 		box:HighlightText()
 	end
 end
 
--- The right-click menu on a recipe (here and in the gear search).
+local function Ask(rec) ns.AskCount(rec, ns.Shop) end
+
+-- The right-click menu on a recipe (here and in the gear search). A recipe
+-- this character knows can also go into the crafting queue (0.4).
 function ns.ShopMenu(owner, rec)
+	local queueable = ns.QueueAdd and ns.FindRecipe(rec)
 	if not (MenuUtil and MenuUtil.CreateContextMenu) then
 		Ask(rec)
 		return
 	end
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle(rec.name or "?")
+		if queueable then
+			root:CreateButton("Lägg i tillverkningskön...", function() ns.AskCount(rec, ns.QueueAdd) end)
+		end
 		root:CreateButton("Köp reagenserna för N st...", function() Ask(rec) end)
 		root:CreateCheckbox("Räkna av det jag har i väskorna", function() return ns.DB().useOwned ~= false end,
 			function() ns.DB().useOwned = ns.DB().useOwned == false end)
