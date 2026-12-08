@@ -76,6 +76,73 @@ watcher:SetScript("OnEvent", function(_, event, addon, func)
 	if ApiProbeDB then ApiProbeDB.blocked = ApiProbeBlocked end
 end)
 
+-- Guild chat log: why some members' guild lines never reach the chat tab.
+-- Each CHAT_MSG_GUILD/OFFICER is recorded with its sender, which arguments
+-- are secret, what every registered chat filter answers for it (run again
+-- here under pcall), and whether ChatFrame1 then showed it. In
+-- ApiProbeDB.chat after /reload; /probe chatt prints the latest.
+local chatLog = {}
+local function Show(v)
+	if issecretvalue and issecretvalue(v) then return "<secret>" end
+	if type(v) == "string" then return v:sub(1, 80) end
+	return tostring(v)
+end
+local function ChatFilters(event)
+	local get = ChatFrame_GetMessageEventFilters or (ChatFrameUtil and ChatFrameUtil.GetMessageEventFilters)
+	if not get then return nil end
+	local ok, list = pcall(get, event)
+	return ok and type(list) == "table" and list or nil
+end
+local chatWatch = CreateFrame("Frame")
+chatWatch:RegisterEvent("CHAT_MSG_GUILD")
+chatWatch:RegisterEvent("CHAT_MSG_OFFICER")
+chatWatch:SetScript("OnEvent", function(_, event, ...)
+	local n = select("#", ...)
+	local args = { ... }
+	local e = { t = date and date("%H:%M:%S"), event = event, msg = Show(args[1]), author = Show(args[2]),
+		guid = Show(args[12]), line = Show(args[11]), secret = {}, filters = {} }
+	for i = 1, n do
+		if issecretvalue and issecretvalue(args[i]) then table.insert(e.secret, i) end
+	end
+	local filters = ChatFilters(event)
+	if filters then
+		for i, filter in ipairs(filters) do
+			local ok, hide = pcall(filter, ChatFrame1, event, unpack(args, 1, n))
+			e.filters[i] = ok and Show(hide) or ("error: " .. Show(hide))
+		end
+	else
+		e.filters = "no filter list"
+	end
+	e.shown = false
+	table.insert(chatLog, e)
+	if #chatLog > 200 then table.remove(chatLog, 1) end
+	ApiProbeDB = ApiProbeDB or {}
+	ApiProbeDB.chat = chatLog
+end)
+if ChatFrame1 then
+	hooksecurefunc(ChatFrame1, "AddMessage", function(_, text)
+		if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return end
+		for i = #chatLog, math.max(1, #chatLog - 5), -1 do
+			local e = chatLog[i]
+			if not e.shown and e.msg ~= "<secret>" and text:find(e.msg, 1, true) then
+				e.shown = true
+				return
+			end
+		end
+	end)
+end
+
+local function ChatReport()
+	local out = DEFAULT_CHAT_FRAME
+	out:AddMessage(string.format("|cffaaaaaaApiProbe:|r %d gillerader loggade:", #chatLog))
+	for i = math.max(1, #chatLog - 9), #chatLog do
+		local e = chatLog[i]
+		local f = type(e.filters) == "table" and table.concat(e.filters, ",") or tostring(e.filters)
+		out:AddMessage(string.format("  %s %s %s visad=%s hemliga={%s} filter={%s}", e.t or "", (e.event:gsub("CHAT_MSG_", "")),
+			e.author, tostring(e.shown), table.concat(e.secret, ","), f))
+	end
+end
+
 -- Death recap: what the most recent recaps hold, if addons may read them.
 local function RecapSample()
 	local C = C_DeathRecap
@@ -374,6 +441,7 @@ end
 SLASH_APIPROBE1 = "/probe"
 SlashCmdList.APIPROBE = function(msg)
 	if strtrim(msg or ""):lower() == "namn" then NameScan() return end
+	if strtrim(msg or ""):lower() == "chatt" then ChatReport() return end
 	local r = Probe()
 	DEFAULT_CHAT_FRAME:AddMessage(string.format("|cffaaaaaaApiProbe:|r %s build %s (toc %s). %d missing: %s",
 		tostring(r.build.version), tostring(r.build.build), tostring(r.build.toc), #r.missing, table.concat(r.missing, ", ")))
