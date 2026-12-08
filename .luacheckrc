@@ -10,7 +10,7 @@ exclude_files = { ".git", "tools" }
 
 -- Globals the addons own: SavedVariables, slash commands, library tables.
 globals = {
-	"ApiProbeBlocked", "ApiProbeDB", "BolagsverketDB", "SLASH_BOLAGSVERKET1", "SLASH_BOLAGSVERKET2", "AtervinningscentralenDB",
+	"ApiProbeBlocked", "ApiProbeDB", "ApiProbeErrors", "BolagsverketDB", "SLASH_BOLAGSVERKET1", "SLASH_BOLAGSVERKET2", "AtervinningscentralenDB",
 	"DodsannonserDB", "EniroCharDB", "KonsumentverketDB", "SLASH_KONSUMENTVERKET1", "SLASH_KONSUMENTVERKET2", "FrokenUrDB", "SLASH_FROKENUR1", "SLASH_FROKENUR2", "GildepanelDB", "HandlaggarenDB", "KolappDB", "PolisenDB",
 	"PostnordDB", "Rattsmedicinalverket", "RattsmedicinalverketDB",
 	"SCBCharDB", "Statskontoret", "SCBDB", "SLASH_APIPROBE1",
@@ -79,7 +79,7 @@ read_globals = {
 	"SkatteverketAPI", "SkatteverketDB", "SwedbankCharDB", "TooltipDataProcessor", "UIParent", "UISpecialFrames",
 	"UnitClass", "UnitCreatureFamily", "UnitPlayerControlled", "C_TooltipInfo", "IsInRaid", "UnitExists", "UnitFactionGroup", "UnitGUID",
 	"UnitIsDeadOrGhost", "UnitIsFriend", "UnitIsPlayer", "UnitLevel", "UnitName", "UnitRace",
-	"UseContainerItem", "WorldMapFrame", "bit", "date", "format", "geterrorhandler", "hooksecurefunc",
+	"UseContainerItem", "WorldMapFrame", "bit", "date", "format", "geterrorhandler", "seterrorhandler", "debugstack", "hooksecurefunc",
 	"EnumerateFrames", "issecretvalue", "GetPlayerFacing", "IsIndoors", "strsplit", "strtrim", "time", "tinsert", "wipe",
 }
 

@@ -66,7 +66,81 @@ local EVENTS = {
 	"UPDATE_MOUSEOVER_UNIT", "ZONE_CHANGED_NEW_AREA", "TIME_PLAYED_MSG", "PLAYER_LEVEL_UP",
 }
 
--- Record every blocked or forbidden action, whoever caused it.
+-- Where the player is, for the error log: instance name and type, combat.
+local function Where()
+	local w = {}
+	local ok, inInstance, kind = pcall(IsInInstance)
+	if ok then w.instance = inInstance and tostring(kind) or "none" end
+	local ok2, name = pcall(GetInstanceInfo)
+	if ok2 and inInstance then w.zone = tostring(name) end
+	w.combat = InCombatLockdown and InCombatLockdown() or false
+	return w
+end
+
+-- Error log, kept across sessions in ApiProbeErrors (the last 100 distinct
+-- errors; a repeat only bumps its count). The game's own handler still runs.
+-- Saved variables load after this file runs, so errors before ADDON_LOADED
+-- wait in a table of their own and are added then.
+local errorsLoaded = false
+local pendingErrors = {}
+local function Text(v)
+	if issecretvalue and issecretvalue(v) then return "<secret>" end
+	return tostring(v)
+end
+local function RecordError(msg)
+	local m = Text(msg)
+	local list = errorsLoaded and ApiProbeErrors or pendingErrors
+	for _, e in ipairs(list) do
+		if e.msg == m then
+			e.count = (e.count or 1) + 1
+			e.last = date("%Y-%m-%d %H:%M:%S")
+			e.where = Where()
+			return
+		end
+	end
+	local e = { msg = m, count = 1, first = date("%Y-%m-%d %H:%M:%S"), where = Where() }
+	e.last = e.first
+	if debugstack then e.stack = debugstack(2, 20, 0) end
+	table.insert(list, e)
+	while #list > 100 do table.remove(list, 1) end
+end
+do
+	local previous = geterrorhandler()
+	seterrorhandler(function(msg, ...)
+		pcall(RecordError, msg)
+		if previous then return previous(msg, ...) end
+	end)
+	local loader = CreateFrame("Frame")
+	loader:RegisterEvent("ADDON_LOADED")
+	loader:SetScript("OnEvent", function(self, _, name)
+		if name ~= "ApiProbe" then return end
+		self:UnregisterAllEvents()
+		ApiProbeErrors = type(ApiProbeErrors) == "table" and ApiProbeErrors or {}
+		errorsLoaded = true
+		for _, e in ipairs(pendingErrors) do table.insert(ApiProbeErrors, e) end
+	end)
+end
+
+-- /probe fel: the latest errors in chat; /probe fel rensa empties the log.
+local function ShowErrors(clear)
+	local out = DEFAULT_CHAT_FRAME
+	if clear then
+		ApiProbeErrors = {}
+		out:AddMessage("|cffaaaaaaApiProbe:|r fel-loggen tömd.")
+		return
+	end
+	local list = ApiProbeErrors or {}
+	out:AddMessage(string.format("|cffaaaaaaApiProbe:|r %d fel sparade (hela texten i SavedVariables/ApiProbe.lua efter /reload).", #list))
+	for i = math.max(1, #list - 4), #list do
+		local e = list[i]
+		local w = e.where or {}
+		out:AddMessage(string.format("  %dx %s [%s%s] %s", e.count or 1, e.last or "?",
+			w.zone or w.instance or "?", w.combat and ", strid" or "", (e.msg or ""):sub(1, 160)))
+	end
+end
+
+-- Record every blocked or forbidden action, whoever caused it; also kept
+-- in the error log with where it happened.
 ApiProbeBlocked = {}
 local watcher = CreateFrame("Frame")
 watcher:RegisterEvent("ADDON_ACTION_BLOCKED")
@@ -74,6 +148,7 @@ watcher:RegisterEvent("ADDON_ACTION_FORBIDDEN")
 watcher:SetScript("OnEvent", function(_, event, addon, func)
 	table.insert(ApiProbeBlocked, { event = event, addon = tostring(addon), func = tostring(func), t = date and date("%H:%M:%S") })
 	if ApiProbeDB then ApiProbeDB.blocked = ApiProbeBlocked end
+	pcall(RecordError, event .. ": " .. tostring(addon) .. " " .. tostring(func))
 end)
 
 -- Death recap: what the most recent recaps hold, if addons may read them.
@@ -504,6 +579,7 @@ SlashCmdList.APIPROBE = function(msg)
 	local m = strtrim(msg or ""):lower()
 	if m:sub(1, 4) == "vign" then VignetteScan() return end
 	if m == "tips" or m == "tooltip" then MinimapTips() return end
+	if m == "fel" or m == "fel rensa" then ShowErrors(m == "fel rensa") return end
 	local r = Probe()
 	DEFAULT_CHAT_FRAME:AddMessage(string.format("|cffaaaaaaApiProbe:|r %s build %s (toc %s). %d missing: %s",
 		tostring(r.build.version), tostring(r.build.build), tostring(r.build.toc), #r.missing, table.concat(r.missing, ", ")))
