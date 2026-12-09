@@ -271,14 +271,6 @@ end
 -- differ, so the first sort finds out.
 local rewatchLandsAt = nil
 
-local function Rewatch(ids)
-	for _, id in ipairs(ids) do
-		local watchType = Watch.GetQuestWatchType and Watch.GetQuestWatchType(id)
-		Watch.RemoveQuestWatch(id)
-		Watch.AddQuestWatch(id, watchType)
-	end
-end
-
 -- An order that didn't come out right. It isn't tried again (re-watching
 -- fires another update, which would loop), but any change to the quests
 -- gives a new order, and that one is tried. A single failure used to stop
@@ -291,8 +283,75 @@ end
 
 local trackerAfterCombat = false
 
+-- 1.9.2: the tracker keeps its quest blocks from one layout to the next and
+-- splices them back in the old order. Re-watching in a new order within a
+-- single frame (as up to 1.9.1) could make it anchor a block below one that
+-- still hung below it ("Cannot anchor to a region dependent on it" in
+-- Blizzard_ObjectiveTrackerModule.lua, AnchorBlock), seen when a quest
+-- finished and moved below the next one. Now every watch is taken off first,
+-- the tracker lays itself out empty, which frees its blocks, and only then
+-- are they watched again in the new order. The tracker is empty for a
+-- couple of frames while that happens.
+local resorting = nil -- { ids = desired order, types = quest ID -> watch type, signature, superTracked }
+local resortFrames = 0
+local resortFrame = CreateFrame("Frame")
+resortFrame:Hide()
+
+local function FinishResort()
+	local r = resorting
+	resorting = nil
+	resortFrame:Hide()
+	if not r then return end
+	local function Add(list)
+		for _, id in ipairs(list) do
+			if not Watch.GetLogIndexForQuestID or Watch.GetLogIndexForQuestID(id) then
+				Watch.AddQuestWatch(id, r.types[id])
+			end
+		end
+	end
+	local desired = r.ids
+	if rewatchLandsAt == nil and #desired >= 2 then
+		-- Find out where a new watch lands: watch the first two and look.
+		-- No layout runs before the end of this frame, so redoing it is free.
+		Add({ desired[1], desired[2] })
+		local after = WatchedQuests()
+		rewatchLandsAt = after[1] == desired[2] and "first" or "last"
+		Watch.RemoveQuestWatch(desired[1])
+		Watch.RemoveQuestWatch(desired[2])
+	end
+	if rewatchLandsAt == "first" then
+		local reversed = {}
+		for i = #desired, 1, -1 do reversed[#reversed + 1] = desired[i] end
+		Add(reversed)
+	else
+		Add(desired)
+	end
+
+	local superTracked = r.superTracked
+	if superTracked and superTracked ~= 0 and C_SuperTrack.SetSuperTrackedQuestID
+		and C_SuperTrack.GetSuperTrackedQuestID() ~= superTracked then
+		C_SuperTrack.SetSuperTrackedQuestID(superTracked)
+	end
+
+	if SameOrder(WatchedQuests(), desired) then
+		failedOrder = nil
+	else
+		failedOrder = r.signature
+	end
+end
+
+-- A few frames and a moment, so the tracker has surely run its layout.
+resortFrame:SetScript("OnUpdate", function(self, elapsed)
+	resortFrames = resortFrames + 1
+	self.waited = (self.waited or 0) + elapsed
+	if resortFrames >= 3 and self.waited >= 0.05 then
+		Report(pcall(FinishResort))
+	end
+end)
+
 local function SortTracker()
 	trackerPending = false
+	if resorting then return end
 	if not Enabled() then return end
 	if InCombat() then trackerAfterCombat = true return end
 	local ids = WatchedQuests()
@@ -302,41 +361,15 @@ local function SortTracker()
 	local signature = Signature(desired)
 	if signature == failedOrder then return end
 
-	local superTracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID()
-
-	if rewatchLandsAt == nil then
-		-- Re-watch the last quest and see whether it stays last or goes first.
-		local probe = ids[#ids]
-		Rewatch({ probe })
-		local after = WatchedQuests()
-		if after[1] == probe then
-			rewatchLandsAt = "first"
-		elseif after[#after] == probe then
-			rewatchLandsAt = "last"
-		else
-			failedOrder = signature
-			return
-		end
+	local types = {}
+	for _, id in ipairs(ids) do
+		types[id] = Watch.GetQuestWatchType and Watch.GetQuestWatchType(id)
 	end
-
-	if rewatchLandsAt == "last" then
-		Rewatch(desired)
-	else
-		local reversed = {}
-		for i = #desired, 1, -1 do reversed[#reversed + 1] = desired[i] end
-		Rewatch(reversed)
-	end
-
-	if superTracked and superTracked ~= 0 and C_SuperTrack.SetSuperTrackedQuestID
-		and C_SuperTrack.GetSuperTrackedQuestID() ~= superTracked then
-		C_SuperTrack.SetSuperTrackedQuestID(superTracked)
-	end
-
-	if SameOrder(WatchedQuests(), desired) then
-		failedOrder = nil
-	else
-		failedOrder = signature
-	end
+	resorting = { ids = desired, types = types, signature = signature,
+		superTracked = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and C_SuperTrack.GetSuperTrackedQuestID() }
+	for _, id in ipairs(ids) do Watch.RemoveQuestWatch(id) end
+	resortFrames, resortFrame.waited = 0, 0
+	resortFrame:Show()
 end
 
 local function QueueTrackerSort()
@@ -495,7 +528,7 @@ end
 -- Watched quests that belong in a folded zone go back into it. A zone
 -- folded for being finished opens instead when one of them needs work.
 local function Refold()
-	if busy or not ready or InCombat() or not (Enabled() and ByZone()) then return end
+	if busy or resorting or not ready or InCombat() or not (Enabled() and ByZone()) then return end
 	local c = CharDB()
 	if not next(c.collapsed) then return end
 	local zones, names = ZoneOrder()
@@ -517,7 +550,7 @@ end
 -- Zones whose watched quests are all complete fold up (1.9). A zone that
 -- has unfinished quests again forgets that it was opened by hand.
 local function AutoFold()
-	if busy or not ready or InCombat() or not (Enabled() and ByZone() and AutoFoldOn()) then return end
+	if busy or resorting or not ready or InCombat() or not (Enabled() and ByZone() and AutoFoldOn()) then return end
 	local c = CharDB()
 	local zones, names = ZoneOrder()
 	local finished, seen = {}, {}
@@ -672,7 +705,7 @@ end
 local panel
 local function UpdatePanel()
 	local rows = {}
-	if ready and Enabled() and ByZone() and #WatchedQuests() == 0 then
+	if ready and not resorting and Enabled() and ByZone() and #WatchedQuests() == 0 then
 		local _, names = ZoneOrder()
 		rows = FoldedRows(names)
 	end
