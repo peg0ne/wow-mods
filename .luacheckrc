@@ -75,7 +75,7 @@ read_globals = {
 	"PanelTemplates_TabResize", "PlaySound", "QUESTS_DISPLAYED", "QuestGetAutoAccept",
 	"QuestInfoFrame", "QuestInfoRewardsFrame", "QuestInfoTitleHeader", "QuestInfo_Display",
 	"QuestLogListScrollFrame", "QuestLogPushQuest", "QuestLogQuests_Update", "QuestLog_Update",
-	"QuestMapLogTitleButton_OnEnter", "QuestScrollFrame", "RAID_CLASS_COLORS",
+	"QuestMapLogTitleButton_OnEnter", "QuestMapFrame", "QuestLogFrame", "QuestScrollFrame", "RAID_CLASS_COLORS",
 	"RaidNotice_AddMessage", "RaidWarningFrame", "RegisterAddonMessagePrefix", "RepairAllItems",
 	"SOUNDKIT", "SelectActiveQuest", "SelectAvailableQuest", "SendAddonMessage", "SendChatMessage",
 	"SetCVar", "SetTracking", "ShoppingTooltip1", "ShoppingTooltip2", "SkatteverketCharDB",
