@@ -415,8 +415,9 @@ end)
 -- through the quest API, like the sorting) and remembered per character,
 -- and the zone stays as a line "+ Westfall (3)" under the last quest.
 -- Clicking that watches them again. A quest in a folded zone that gets
--- watched (a new quest, or the game watching one that made progress) is
--- folded away with the rest. Folding waits for combat to end.
+-- watched by the game (a new quest, or one that made progress) is folded
+-- away with the rest; one you track yourself from the quest log opens its
+-- zone (1.9.3). Folding waits for combat to end.
 --
 -- 1.9: a zone whose watched quests are all complete folds by itself, as
 -- "+ Hillsbrad (7 klara)" in green, so the tracker shows what is left to
@@ -525,26 +526,67 @@ local function ToggleZone(zone)
 	if CharDB().collapsed[zone] then Unfold(zone, true) else Fold(zone) end
 end
 
+-- 1.9.3: tracking a quest yourself in a folded zone (from the quest log) was
+-- undone at once: Refold can't tell your watch from the game's own (a new
+-- quest, progress), so it folded the quest straight back. A watch that comes
+-- right after a mouse click while the quest log or map is open is yours, and
+-- opens its zone instead, as if you had clicked the zone line.
+local lastClick = nil -- GetTime() of the last mouse button press; nil if the client can't tell
+local clickWatcher = CreateFrame("Frame")
+if pcall(clickWatcher.RegisterEvent, clickWatcher, "GLOBAL_MOUSE_DOWN") then
+	lastClick = 0
+	clickWatcher:SetScript("OnEvent", function() lastClick = GetTime() end)
+end
+
+local function LogOpen()
+	for _, f in ipairs({ WorldMapFrame, QuestMapFrame, QuestLogFrame, QuestScrollFrame }) do
+		if type(f) == "table" and f.IsVisible and f:IsVisible() then return true end
+	end
+	return false
+end
+
+local trackedByHand = {} -- zone name -> true: you watched one of its quests while it was folded
+
+-- On a watch change that isn't ours: folded zones with a watched quest in
+-- them, if it was you. Noted now, used by the next Refold (after combat too).
+local function NoteTrackByHand()
+	if busy or resorting or not ready or not (Enabled() and ByZone()) then return end
+	if lastClick and GetTime() - lastClick > 1.5 then return end
+	if not LogOpen() then return end
+	local c = CharDB()
+	if not next(c.collapsed) then return end
+	local zones, names = ZoneOrder()
+	for _, id in ipairs(WatchedQuests()) do
+		local zone = names[zones[id]]
+		if zone and c.collapsed[zone] then trackedByHand[zone] = true end
+	end
+end
+
 -- Watched quests that belong in a folded zone go back into it. A zone
--- folded for being finished opens instead when one of them needs work.
+-- folded for being finished opens instead when one of them needs work, and
+-- any zone opens when you tracked one of its quests yourself.
 local function Refold()
 	if busy or resorting or not ready or InCombat() or not (Enabled() and ByZone()) then return end
 	local c = CharDB()
+	local byHand = trackedByHand
+	trackedByHand = {}
 	if not next(c.collapsed) then return end
 	local zones, names = ZoneOrder()
 	local reopen = {}
 	Busy(function()
 		for _, id in ipairs(WatchedQuests()) do
 			local zone = names[zones[id]]
-			if zone and c.collapsed[zone] == "auto" and not Watch.IsComplete(id) then
+			if zone and c.collapsed[zone] and byHand[zone] then
 				reopen[zone] = true
+			elseif zone and c.collapsed[zone] == "auto" and not Watch.IsComplete(id) then
+				reopen[zone] = reopen[zone] or "auto"
 			elseif zone and c.collapsed[zone] and not reopen[zone] then
 				c.hidden[id] = zone
 				Watch.RemoveQuestWatch(id)
 			end
 		end
 	end)
-	for zone in pairs(reopen) do Unfold(zone) end
+	for zone, how in pairs(reopen) do Unfold(zone, how == true) end
 end
 
 -- Zones whose watched quests are all complete fold up (1.9). A zone that
@@ -590,6 +632,7 @@ foldEvents:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 foldEvents:RegisterEvent("QUEST_LOG_UPDATE")
 foldEvents:SetScript("OnEvent", function(_, event, id)
 	if not ready then return end
+	if event == "QUEST_WATCH_LIST_CHANGED" then Report(pcall(NoteTrackByHand)) end
 	QueueAutoFold()
 	-- Progress on a quest can change the zone lines' counts too.
 	QueuePanel()
