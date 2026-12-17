@@ -161,7 +161,13 @@ end
 
 local function Chime(done)
 	if not db.sound or not PlaySound or not SOUNDKIT then return end
-	local id = done and SOUNDKIT.IG_QUEST_LIST_COMPLETE or SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.TELL_MESSAGE
+	-- Done is a soft click: the quest-complete jingle sounded like a level-up.
+	local id
+	if done then
+		id = SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON
+	else
+		id = SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.TELL_MESSAGE
+	end
 	if id then pcall(PlaySound, id, "Master") end
 	if not done and FlashClientIcon then pcall(FlashClientIcon) end
 end
