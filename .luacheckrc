@@ -34,7 +34,7 @@ globals = {
 -- clients (see "The Forever client" in README.md).
 read_globals = {
 	-- Talents and the talent window (Boverket).
-	"C_ClassTalents", "C_Traits", "GetSpecialization", "PlayerSpellsFrame", "ClassTalentFrame",
+	"C_ClassTalents", "C_Traits", "GetSpecialization", "C_SpecializationInfo", "GetActiveSpecGroup", "GetActiveTalentGroup", "PlayerSpellsFrame", "ClassTalentFrame",
 	-- The quest window's items (Spelinspektionen).
 	"GetQuestItemInfo", "GetNumQuestItems", "GetNumQuestRewards",
 	-- AFK, flight paths and the taskbar flash (Folkhälsomyndigheten).

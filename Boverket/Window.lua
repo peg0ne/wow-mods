@@ -2,7 +2,9 @@
 -- right, the plan as a list by level. Left-click a talent to add a point at
 -- the end of the plan, right-click to take its last point away (or
 -- right-click a row in the list for that very point). Points you have
--- learned are ticked in the list; the next one glows.
+-- learned are ticked in the list; the next one glows. The spec button
+-- switches between the two specs' plans; the one not active is only
+-- planned (nothing ticked, nothing to learn) until you switch to it.
 
 local _, ns = ...
 
@@ -258,6 +260,12 @@ local function Build()
 		ns.LearnNext()
 	end)
 	frame.learn:SetPoint("BOTTOMRIGHT", -16, 14)
+	frame.spec = Btn("Spec 1", 110, "Byter mellan planerna för dina två specs. Den aktiva specens plan är den som följs; den andra kan du planera i förväg.", function()
+		ns.SetViewSpec(3 - ns.ViewSpec())
+		offset = 0
+		Say("")
+	end)
+	frame.spec:SetPoint("RIGHT", frame.learn, "LEFT", -4, 0)
 	local undo = Btn("Ångra", 70, "Tar bort planens sista poäng.", function()
 		ns.Undo()
 		Say("")
@@ -288,6 +296,7 @@ local function Build()
 		end
 	end)
 	take:SetPoint("LEFT", frame.clear, "RIGHT", 4, 0)
+	frame.take = take
 
 	frame:SetScript("OnShow", function()
 		ns.Load()
@@ -299,8 +308,18 @@ function ns.RefreshWindow()
 	if not frame or not frame:IsShown() then return end
 	local plan = ns.Plan()
 	local planned, perTab = ns.Totals()
+	local view, active = ns.ViewSpec(), ns.ActiveSpec()
+	local onActive = view == active
 	local pr = ns.Progress()
 	local _, _, learnedPerTab = ns.Learned()
+	if not onActive then
+		-- What you have learned belongs to the other spec.
+		pr = { done = {}, ranks = {}, off = {}, unspent = 0 }
+		learnedPerTab = {}
+	end
+	frame.spec:SetText(ns.SpecName(view):gsub("^%l", string.upper) .. (onActive and " (aktiv)" or ""))
+	frame.take:SetEnabled(onActive)
+	frame.listHead:SetText(ns.HasTwoSpecs() and ("Ordning, " .. ns.SpecName(view)) or "Ordning")
 
 	for t, tab in ipairs(ns.tabs) do
 		if trees[t] then
@@ -364,7 +383,10 @@ function ns.RefreshWindow()
 	frame.scroll:Update(offset, #rows, #plan)
 	frame.total:SetText(string.format("%d av %d poäng", #plan, ns.MAX_POINTS))
 
-	if pr.point then
+	if not onActive then
+		frame.next:SetText(string.format("Det här är planen för %s, som inte är aktiv; den följs när du byter till den. Byt till %s för planen du följer nu.",
+			ns.SpecName(view), ns.SpecName(active)))
+	elseif pr.point then
 		local text = string.format("Nästa: %s, nivå %d.", ns.PointText(pr.point, pr.rank), Level(pr.k))
 		if pr.unspent > 0 then
 			text = text .. string.format(" |cff40ff40Du har %d poäng att sätta.|r", pr.unspent)

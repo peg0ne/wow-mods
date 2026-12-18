@@ -4,8 +4,17 @@
 -- (51 at level 60), clicked together in the planner (Window.lua). Each
 -- point is checked as it is added, the way the game checks it: five points
 -- in a tree per tier above the first, the talent an arrow comes from at
--- full rank, no more than the talent's ranks. The plan is saved per
--- character (BoverketCharDB.plan) as { node = node ID, n = name }.
+-- full rank, no more than the talent's ranks. The plans are saved per
+-- character (BoverketCharDB.plans[spec]) as { node = node ID, n = name }.
+--
+-- Dual spec: each of the two specs has a plan of its own, and the one for
+-- the active spec is the one followed (reminder, talent window, "Lär
+-- nästa"). The planner shows the active spec's plan and can switch to the
+-- other one to edit it. Which spec is active is read from the game's spec
+-- group (C_SpecializationInfo.GetActiveSpecGroup, GetActiveSpecGroup or
+-- GetActiveTalentGroup), else from the active trait config: the first
+-- config ID seen is spec 1, a second one spec 2 (BoverketCharDB.configs).
+-- Which of these Forever has is not yet known; /bov test prints it.
 --
 -- Against what you have learned, the plan gives the next talent to take:
 -- walking the plan in order, the first point whose rank you don't have yet.
@@ -157,6 +166,66 @@ function ns.Load()
 	return true
 end
 
+---------------------------------------------------------------------------
+-- Dual spec.
+
+-- The active spec (1 or 2) and where that came from.
+local GROUP_FUNCS = {
+	{ "C_SpecializationInfo.GetActiveSpecGroup", function() return C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup end },
+	{ "GetActiveSpecGroup", function() return GetActiveSpecGroup end },
+	{ "GetActiveTalentGroup", function() return GetActiveTalentGroup end },
+}
+
+function ns.ActiveSpec()
+	for _, g in ipairs(GROUP_FUNCS) do
+		local fn = g[2]()
+		if type(fn) == "function" then
+			local ok, group = pcall(fn)
+			if ok and (group == 1 or group == 2) then return group, g[1] end
+		end
+	end
+	local id = ns.ConfigID()
+	if id and char then
+		char.configs = char.configs or {}
+		for s = 1, 2 do
+			if char.configs[s] == id then return s, "config " .. id end
+		end
+		for s = 1, 2 do
+			if not char.configs[s] then
+				char.configs[s] = id
+				return s, "config " .. id .. " (ny)"
+			end
+		end
+		return 1, "config " .. id .. " (okänd, en tredje)"
+	end
+	return 1, "inget"
+end
+
+-- The spec whose plan the planner shows and edits; nil follows the
+-- active one.
+ns.viewSpec = nil
+
+function ns.ViewSpec()
+	return ns.viewSpec or (ns.ActiveSpec())
+end
+
+function ns.SetViewSpec(s)
+	local active = ns.ActiveSpec()
+	if s == active then s = nil end
+	ns.viewSpec = s
+	if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+-- Whether the character seems to use two specs: a plan for spec 2, or
+-- spec 2 active now.
+function ns.HasTwoSpecs()
+	return ns.ActiveSpec() == 2 or (char and char.plans and #(char.plans[2] or {}) > 0) or false
+end
+
+function ns.SpecName(s)
+	return "spec " .. s
+end
+
 function ns.Talent(node)
 	return ns.nodes[node]
 end
@@ -196,8 +265,16 @@ end
 ---------------------------------------------------------------------------
 -- The plan.
 
-function ns.Plan()
-	return char and char.plan or {}
+-- The plan of a spec, by default the one the planner shows.
+function ns.Plan(s)
+	if not char then return {} end
+	s = s or ns.ViewSpec()
+	char.plans[s] = char.plans[s] or {}
+	return char.plans[s]
+end
+
+local function SetPlan(points)
+	char.plans[ns.ViewSpec()] = points
 end
 
 -- Whether the arrows into tal are satisfied by ranks: every "required" one
@@ -241,9 +318,9 @@ function ns.Check(points)
 end
 
 -- Planned ranks per node and points per tree, for the whole plan.
-function ns.Totals()
+function ns.Totals(s)
 	local ranks, perTab = {}, {}
-	for _, p in ipairs(ns.Plan()) do
+	for _, p in ipairs(ns.Plan(s)) do
 		local tal = ns.nodes[p.node]
 		ranks[p.node] = (ranks[p.node] or 0) + 1
 		if tal then perTab[tal.t] = (perTab[tal.t] or 0) + 1 end
@@ -266,7 +343,7 @@ function ns.Add(node)
 	try[#try + 1] = { node = node, n = tal.name }
 	local _, why = ns.Check(try)
 	if why then return why end
-	char.plan = try
+	SetPlan(try)
 	Changed()
 	return nil
 end
@@ -285,7 +362,7 @@ function ns.Remove(node, k)
 	for j, p in ipairs(plan) do if j ~= k then try[#try + 1] = p end end
 	local bad, why = ns.Check(try)
 	if bad then return "kan inte tas bort: " .. why end
-	char.plan = try
+	SetPlan(try)
 	Changed()
 	return nil
 end
@@ -298,7 +375,7 @@ function ns.Undo()
 end
 
 function ns.Clear()
-	if char then char.plan = {} end
+	if char then SetPlan({}) end
 	Changed()
 end
 
@@ -306,7 +383,7 @@ end
 -- tier (a valid order: arrows point down or along a tier from the left),
 -- then the rest of the old plan, keeping each of its points that still fits.
 function ns.TakeLearned()
-	if not char then return 0 end
+	if not char or ns.ViewSpec() ~= ns.ActiveSpec() then return 0 end
 	local ranks = ns.Learned()
 	local list = {}
 	for node, r in pairs(ranks) do
@@ -334,17 +411,17 @@ function ns.TakeLearned()
 			end
 		end
 	end
-	char.plan = new
+	SetPlan(new)
 	Changed()
 	return dropped
 end
 
 -- Where you are against the plan: the next point to take (its position k,
 -- the point and the rank it brings the talent to), and the talents learned
--- beyond the plan.
+-- beyond the plan. Always against the active spec's plan.
 function ns.Progress()
 	local ranks, learnedTotal = ns.Learned()
-	local plan = ns.Plan()
+	local plan = ns.Plan((ns.ActiveSpec()))
 	local count, nextK, done, rankAt = {}, nil, {}, nil
 	for k, p in ipairs(plan) do
 		count[p.node] = (count[p.node] or 0) + 1
@@ -408,18 +485,20 @@ local function Remind(force)
 	if not db or (not db.remind and not force) then return end
 	if not ns.Load() then return end
 	local pr = ns.Progress()
-	local state = pr.learned .. ":" .. pr.unspent .. ":" .. tostring(pr.k)
+	local active = ns.ActiveSpec()
+	local state = active .. ":" .. pr.learned .. ":" .. pr.unspent .. ":" .. tostring(pr.k)
 	if pr.unspent <= 0 or (state == lastSaid and not force) then return end
 	lastSaid = state
+	local spec = ns.HasTwoSpecs() and (" (" .. ns.SpecName(active) .. ")") or ""
 	if not pr.point then
-		if #ns.Plan() == 0 then
-			Print(string.format("du har %d talangpoäng att sätta och ingen plan. /bov gör en.", pr.unspent))
+		if #ns.Plan(active) == 0 then
+			Print(string.format("du har %d talangpoäng att sätta och ingen plan%s. /bov gör en.", pr.unspent, spec))
 		else
-			Print(string.format("du har %d talangpoäng att sätta; planen tar slut här. /bov lägger till fler.", pr.unspent))
+			Print(string.format("du har %d talangpoäng att sätta; planen%s tar slut här. /bov lägger till fler.", pr.unspent, spec))
 		end
 		return
 	end
-	local text = string.format("du har %d talangpoäng att sätta. Nästa enligt planen: %s.", pr.unspent, ns.PointText(pr.point, pr.rank))
+	local text = string.format("du har %d talangpoäng att sätta. Nästa enligt planen%s: %s.", pr.unspent, spec, ns.PointText(pr.point, pr.rank))
 	if #pr.off > 0 then text = text .. " |cffff8040Dina talanger avviker från planen (/bov).|r" end
 	Print(text)
 end
@@ -464,7 +543,7 @@ function ns.RefreshTalentFrame()
 		m.glow:Hide()
 	end
 	if not next(ns.nodes) then return end
-	local planned = ns.Totals()
+	local planned = ns.Totals((ns.ActiveSpec()))
 	local pr = ns.Progress()
 	for node, want in pairs(planned) do
 		local ok, button = pcall(f.GetTalentButtonByNodeID, f, node)
@@ -513,17 +592,23 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "TRAIT_CONFIG_UPDATED",
-	"TRAIT_NODE_CHANGED", "TRAIT_TREE_CURRENCY_INFO_UPDATED", "ACTIVE_COMBAT_CONFIG_CHANGED", "PLAYER_REGEN_ENABLED" }) do
+	"TRAIT_NODE_CHANGED", "TRAIT_TREE_CURRENCY_INFO_UPDATED", "ACTIVE_COMBAT_CONFIG_CHANGED", "PLAYER_REGEN_ENABLED",
+	"ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED",
+	"PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_LIST_UPDATED" }) do
 	pcall(events.RegisterEvent, events, event)
 end
 
-local pending
+local pending, lastActive
 local function Soon(delay, force)
 	if pending then return end
 	pending = true
 	C_Timer.After(delay, function()
 		pending = nil
 		ns.Load()
+		-- After a spec switch the planner follows the new spec.
+		local active = ns.ActiveSpec()
+		if lastActive and active ~= lastActive then ns.viewSpec = nil end
+		lastActive = active
 		Changed()
 		Remind(force)
 	end)
@@ -537,10 +622,17 @@ events:SetScript("OnEvent", function(_, event, arg1)
 			db, char = BoverketDB, BoverketCharDB
 			if db.remind == nil then db.remind = true end
 			-- 0.1 saved points by Classic tab and index, which Forever
-			-- never had; only node points are kept.
-			local plan = {}
-			for _, p in ipairs(char.plan or {}) do if p.node then table.insert(plan, p) end end
-			char.plan = plan
+			-- never had; only node points are kept. 0.1's one plan
+			-- (char.plan) is spec 1's.
+			char.plans = char.plans or {}
+			if char.plan then
+				local plan = {}
+				for _, p in ipairs(char.plan) do if p.node then table.insert(plan, p) end end
+				char.plans[1] = plan
+				char.plan = nil
+			end
+			char.plans[1] = char.plans[1] or {}
+			char.plans[2] = char.plans[2] or {}
 		elseif arg1 == "Blizzard_PlayerSpells" or arg1 == "Blizzard_ClassTalentUI" then
 			HookTalentFrame()
 		end
@@ -596,6 +688,17 @@ function ns.Dump()
 	d.calls = {}
 	local c = d.calls
 	if GetSpecialization then Call(c, "GetSpecialization", GetSpecialization) end
+	for _, name in ipairs({ "GetActiveSpecGroup", "GetNumSpecGroups", "GetActiveTalentGroup", "GetNumTalentGroups" }) do
+		Call(c, name, _G[name])
+	end
+	local SI = C_SpecializationInfo
+	d.specInfoKeys = {}
+	for k in pairs(SI or {}) do table.insert(d.specInfoKeys, k) end
+	table.sort(d.specInfoKeys)
+	if SI then
+		Call(c, "SI.GetActiveSpecGroup", SI.GetActiveSpecGroup)
+		Call(c, "SI.GetNumSpecGroups", SI.GetNumSpecGroups)
+	end
 	local configID = CT and Call(c, "GetActiveConfigID", CT.GetActiveConfigID)
 	if CT then
 		Call(c, "GetActiveSpecID", CT.GetActiveSpecID)
@@ -680,10 +783,13 @@ SlashCmdList.BOVERKET = function(msg)
 		Print(string.format("C_ClassTalents %s, C_Traits %s, configID %s, talangfönstret %s.",
 			tostring(C_ClassTalents ~= nil), tostring(C_Traits ~= nil), tostring(ns.ConfigID()),
 			talentsFrame and "hittat" or "inte öppnat än"))
+		local active, from = ns.ActiveSpec()
+		Print(string.format("aktiv spec %d (från %s); spec 1 har %d poäng planerade, spec 2 %d.",
+			active, from, #ns.Plan(1), #ns.Plan(2)))
 		if ns.Load() then
 			for t, tab in ipairs(ns.tabs) do Print(string.format("träd %d: %s, %d talanger, %d kolumner.", t, tab.name, tab.count, tab.cols)) end
 			local pr = ns.Progress()
-			Print(string.format("lärda %d, att sätta %d, planerade %d, avvikande %d.", pr.learned, pr.unspent, #ns.Plan(), #pr.off))
+			Print(string.format("lärda %d, att sätta %d, planerade %d, avvikande %d.", pr.learned, pr.unspent, #ns.Plan(active), #pr.off))
 		else
 			Print("kunde inte läsa talangträden.")
 		end
