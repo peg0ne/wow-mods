@@ -3,24 +3,24 @@
 -- reminder; when one is due a panel asks you to act on it:
 --   Stå     for a standing desk: after sitting a while, raise the desk and
 --           play standing; after standing a while, sit down again
---   Ögon    20-20-20: look about 6 m away for 20 seconds
+--   Paus    stand up and stretch, then look about 6 m away for 20 seconds
+--           (20-20-20); one break for the eyes and the body
 --   Vatten  drink some water (glasses counted towards a daily goal)
---   Sträck  stand up, stretch, walk a few steps
 --   Andas   a minute of box breathing (off by default)
 --
 -- It knows what you are doing in game. Nothing pops up while you are in
 -- combat or a boss encounter, and an alert that is up hides when a fight
 -- starts and comes back after it. In the open world it waits a few seconds
 -- after combat; in dungeons and raids the quick ones (stand, water) come
--- between pulls and the breaks (eyes, stretch, breathe) after a minute
+-- between pulls and the breaks (the pause, breathe) after a minute
 -- without combat, or while you are dead; in battlegrounds and arenas the
--- breaks wait until you leave. A flight path is a good moment: a reminder
--- that is most of the way there comes early.
+-- breaks wait until you leave. A flight path is a good moment: on taking
+-- off, the reminder furthest along comes early, if it is a quarter there.
 --
 -- Timers run on real time (time()), account-wide, so they carry over
 -- reloads, logouts and character switches. Time spent AFK or logged out:
 -- water and the stand timer stop, and a long enough absence counts as a
--- break (the eye, stretch and breathe timers start over).
+-- break (the pause and breathe timers start over).
 
 local ADDON = ...
 
@@ -28,17 +28,18 @@ local DAY_KEEP = 35            -- days of counts to keep
 local CALM_WORLD = 5           -- seconds after combat before an alert in the open world
 local CALM_QUICK = 10          -- ... before stand/water in an instance or battleground
 local CALM_BREAK = 60          -- ... before a break in a dungeon or raid
-local FLIGHT_SHARE = 0.6       -- on a flight, a reminder this far along comes early
-local STRETCH_AWAY = 5 * 60    -- away this long counts as a stretch break
+local FLIGHT_SHARE = 0.25      -- on a flight, a reminder this far along comes early
+local STRETCH_AWAY = 5 * 60    -- away this long counts as a pause (stretch and eyes)
 
 local DEFAULTS = {
 	on = true, bar = true, sound = true, locked = false,
-	stand = true, eyes = true, water = true, stretch = true, breathe = false,
+	stand = true, eyes = true, water = true, breathe = false,
 	instBreaks = true, flight = true, drinkAlong = true,
 	-- Twice the desktop HUD's times: players in the middle of something
 	-- would skip most reminders otherwise. Standing is the exception: an
 	-- hour on your feet is long, so it keeps the HUD's 30 min.
-	sitMin = 80, standMin = 30, eyesMin = 40, waterMin = 60, stretchMin = 100, breatheMin = 120,
+	-- The pause (eyes and stretch together) keeps the eye break's 40 min.
+	sitMin = 80, standMin = 30, eyesMin = 40, waterMin = 60, breatheMin = 120,
 	eyesSec = 20, breatheCycles = 4, breathePhase = 4,
 	snoozeMin = 5, awayMin = 15, waterGoal = 8, standGoal = 120,
 }
@@ -47,12 +48,11 @@ local DEFAULTS = {
 local REMINDERS = {
 	{ key = "stand", label = "Stå", color = { 1, 0.82, 0.25 },
 		icon = "Interface\\Icons\\Ability_Warrior_DefensiveStance" },
-	{ key = "eyes", label = "Ögon", every = "eyesMin", brk = true, color = { 0.51, 0.78, 0.52 },
-		icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+	-- Eyes and stretch are one break; the key stays "eyes" for the saved timer.
+	{ key = "eyes", label = "Paus", every = "eyesMin", brk = true, color = { 0.51, 0.78, 0.52 },
+		icon = "Interface\\Icons\\Ability_Rogue_Sprint" },
 	{ key = "water", label = "Vatten", every = "waterMin", color = { 0.31, 0.76, 0.97 },
 		icon = "Interface\\Icons\\INV_Drink_07" },
-	{ key = "stretch", label = "Sträck", every = "stretchMin", brk = true, color = { 1, 0.6, 0.45 },
-		icon = "Interface\\Icons\\Ability_Rogue_Sprint" },
 	{ key = "breathe", label = "Andas", every = "breatheMin", brk = true, color = { 0.81, 0.58, 0.85 },
 		icon = "Interface\\Icons\\Spell_Nature_Sleep" },
 }
@@ -62,12 +62,12 @@ for _, r in ipairs(REMINDERS) do BY_KEY[r.key] = r end
 -- Slash names of the reminders.
 local NAMES = {
 	["stå"] = "stand", sta = "stand", ["ögon"] = "eyes", ogon = "eyes", vatten = "water",
-	["sträck"] = "stretch", streck = "stretch", strack = "stretch", andas = "breathe",
+	["sträck"] = "eyes", streck = "eyes", strack = "eyes", andas = "breathe",
 }
 -- "/fhm tid <name> <min>": which setting.
 local TIMES = {
 	sitt = "sitMin", ["stå"] = "standMin", sta = "standMin", ["ögon"] = "eyesMin", ogon = "eyesMin",
-	vatten = "waterMin", ["sträck"] = "stretchMin", strack = "stretchMin", andas = "breatheMin", snooza = "snoozeMin",
+	paus = "eyesMin", vatten = "waterMin", ["sträck"] = "eyesMin", strack = "eyesMin", andas = "breatheMin", snooza = "snoozeMin",
 }
 
 local STRETCHES = {
@@ -218,8 +218,8 @@ local function Done(key)
 	local now = time()
 	Count(key)
 	Restart(key, now)
-	-- A real break rests the eyes too.
-	if key == "stretch" or key == "breathe" then Restart("eyes", now) end
+	-- A breathing break rests the eyes too.
+	if key == "breathe" then Restart("eyes", now) end
 	Clear(key)
 	UpdateBar()
 end
@@ -255,11 +255,11 @@ end
 local function ComeBack(away)
 	local now = time()
 	if away >= STRETCH_AWAY then
-		Restart("stretch", now)
-		Clear("stretch")
+		Restart("eyes", now)
+		Clear("eyes")
 	end
 	if away >= db.awayMin * 60 then
-		for _, key in ipairs({ "eyes", "breathe", "stand" }) do
+		for _, key in ipairs({ "breathe", "stand" }) do
 			Restart(key, now)
 			Clear(key)
 		end
@@ -295,8 +295,10 @@ local function AlertText(r, now)
 				.. (stood > 0 and ("\nIdag har du stått " .. Minutes(stood) .. ".") or ""),
 			{ { "Nu står jag", function() SetPosture("stand") end }, { "Snooza" }, { "Hoppa över" } }
 	elseif key == "eyes" then
-		return "Vila ögonen",
-			string.format("Titta på något minst 6 meter bort i %d sekunder och låt blicken slappna av.", db.eyesSec),
+		local idx = (math.floor(now / 60) % #STRETCHES) + 1
+		return "Sträck på dig och vila ögonen",
+			STRETCHES[idx] .. string.format("\nTitta sedan på något minst 6 meter bort i %d sekunder.", db.eyesSec)
+				.. "\nGår du ifrån en stund räknas det av sig självt.",
 			{ { "Starta", function() StartSession("eyes") end }, { "Snooza" }, { "Hoppa över" } }
 	elseif key == "water" then
 		local day = Day()
@@ -305,11 +307,6 @@ local function AlertText(r, now)
 		return "Drick lite vatten",
 			body .. string.format("\nIdag: %d av %d glas.", day.water or 0, db.waterGoal),
 			{ { "Drack", function() Done("water") end }, { "Snooza" }, { "Hoppa över" } }
-	elseif key == "stretch" then
-		local idx = (math.floor(now / 60) % #STRETCHES) + 1
-		return "Sträck på dig",
-			STRETCHES[idx] .. "\nGår du ifrån en stund räknas det av sig självt.",
-			{ { "Klar", function() Done("stretch") end }, { "Snooza" }, { "Hoppa över" } }
 	end
 	return "Andningspaus",
 		string.format("Ungefär en minut fyrkantsandning, %d sekunder per steg. Luta dig bakåt och sänk axlarna.", db.breathePhase),
@@ -516,7 +513,7 @@ function StartSession(key)
 	end)
 	stop:Show()
 	if key == "eyes" then
-		Panel.body:SetText("Titta bort, ut genom ett fönster om du kan. Blinka några gånger.")
+		Panel.body:SetText("Stå upp och sträck på dig. Titta bort, ut genom ett fönster om du kan. Blinka några gånger.")
 		Panel.timerBox:ClearAllPoints()
 		Panel.timerBox:SetPoint("TOPLEFT", Panel.body, "BOTTOMLEFT", 0, -10)
 		Panel.timerBox:SetWidth(BODY_W)
@@ -540,7 +537,7 @@ function UpdateSession(p)
 	if session.key == "eyes" then
 		local left = db.eyesSec - t
 		p.timer:SetValue(math.max(0, left))
-		p.title:SetText(string.format("Vila ögonen: %d s", math.ceil(math.max(0, left))))
+		p.title:SetText(string.format("Paus: %d s", math.ceil(math.max(0, left))))
 		if left <= 0 then
 			Chime(true)
 			Done("eyes")
@@ -784,17 +781,27 @@ local function Tick()
 			HidePanel()
 		end
 	elseif not db.paused and not afkSince then
+		local pick, early
 		for _, r in ipairs(REMINDERS) do
-			if Enabled(r.key) then
-				local due = now >= Due(r.key)
-				local early = flying and not flightUsed and not db.snooze[r.key] and Progress(r.key, now) >= FLIGHT_SHARE
-				if (due or early) and Moment(r) then
-					active, activeWhy = r, (not due) and "flight" or nil
-					if early and not due then flightUsed = true end
-					ShowPanel(r)
-					break
+			if Enabled(r.key) and now >= Due(r.key) and Moment(r) then
+				pick = r
+				break
+			end
+		end
+		-- On a flight, the one furthest along, if it is FLIGHT_SHARE there.
+		if not pick and flying and not flightUsed then
+			local best = FLIGHT_SHARE
+			for _, r in ipairs(REMINDERS) do
+				if Enabled(r.key) and not db.snooze[r.key] and Moment(r) then
+					local share = Progress(r.key, now)
+					if share >= best then pick, best, early = r, share, true end
 				end
 			end
+		end
+		if pick then
+			active, activeWhy = pick, early and "flight" or nil
+			if early then flightUsed = true end
+			ShowPanel(pick)
 		end
 	end
 	UpdateBar()
@@ -817,9 +824,10 @@ end
 local function OnOff(v) return v and "på" or "av" end
 
 local function TodayText(day)
-	return string.format("vatten %d av %d glas, stått %s av %s (rest dig %d gånger), ögonpauser %d, sträckt på dig %d, andningspauser %d",
+	-- Days from before 0.2 counted stretches apart; they are pauses too.
+	return string.format("vatten %d av %d glas, stått %s av %s (rest dig %d gånger), pauser %d, andningspauser %d",
 		day.water or 0, db.waterGoal, Minutes(day.stand or 0), Minutes(db.standGoal * 60), day.standUps or 0,
-		day.eyes or 0, day.stretch or 0, day.breathe or 0)
+		(day.eyes or 0) + (day.stretch or 0), day.breathe or 0)
 end
 
 local function Status()
@@ -842,8 +850,8 @@ local function Status()
 end
 
 local HELP = "/fhm visar läget; /fhm står och /fhm sitter när du byter; /fhm drack räknar ett glas vatten; "
-	.. "/fhm paus pausar; /fhm på, /fhm av; /fhm idag, /fhm vecka; /fhm stå, ögon, vatten, sträck, andas slår på eller av "
-	.. "var och en; /fhm tid sitt 80 (och stå, ögon, vatten, sträck, andas, snooza) ställer in minuterna; "
+	.. "/fhm paus pausar; /fhm på, /fhm av; /fhm idag, /fhm vecka; /fhm stå, ögon (eller sträck), vatten, andas slår på eller av "
+	.. "var och en; /fhm tid sitt 80 (och stå, paus, vatten, andas, snooza) ställer in minuterna; "
 	.. "/fhm mål vatten 8, /fhm mål stå 120; /fhm instans, /fhm flyg, /fhm ljud, /fhm rad, /fhm lås; /fhm test ögon visar en påminnelse."
 
 SLASH_FOLKHALSOMYNDIGHETEN1 = "/fhm"
@@ -887,13 +895,13 @@ SlashCmdList.FOLKHALSOMYNDIGHETEN = function(msg)
 		local key = name and TIMES[name]
 		n = tonumber(n)
 		if not key or not n or n < 1 or n > 600 then
-			Print("/fhm tid <sitt|stå|ögon|vatten|sträck|andas|snooza> <minuter>, till exempel /fhm tid sitt 80.")
+			Print("/fhm tid <sitt|stå|paus|vatten|andas|snooza> <minuter>, till exempel /fhm tid sitt 80.")
 			return
 		end
 		db[key] = n
 		local what = {
 			sitMin = "res dig efter %d min sittande", standMin = "sätt dig efter %d min stående",
-			eyesMin = "ögonpaus var %d:e min", waterMin = "vatten var %d:e min", stretchMin = "sträck på dig var %d:e min",
+			eyesMin = "paus (sträck och ögon) var %d:e min", waterMin = "vatten var %d:e min",
 			breatheMin = "andningspaus var %d:e min", snoozeMin = "snooza %d min",
 		}
 		SayLater(string.format(what[key], n) .. ".")
@@ -972,6 +980,14 @@ events:SetScript("OnEvent", function(self, event, arg1, _, arg3)
 			for k, v in pairs(old) do
 				if db[k] == v then db[k] = DEFAULTS[k] end
 			end
+		end
+		-- 0.2 made stretch and eyes one pause: on if either was on.
+		if not db.pause1 then
+			db.pause1 = true
+			if db.stretch then db.eyes = true end
+			db.stretch, db.stretchMin = nil, nil
+			if db.snooze then db.snooze.stretch = nil end
+			if db.start then db.start.stretch = nil end
 		end
 		-- 0.1.2 halved the standing time; a saved 60 was the old default.
 		if not db.stand30 then

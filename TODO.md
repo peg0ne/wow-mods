@@ -1,7 +1,9 @@
 # Todo
 
 ## Later
-- [ ] Boverket: share a talent plan with a guildmate (addon message or a chat link they can import)
 
 ## Next
-- [ ] Boverket: several named plans per character, e.g. a leveling plan and a raid respec
+
+## Done
+- [x] Boverket: share a talent plan with a guildmate (addon message or a chat link they can import)
+- [x] Boverket: several named plans per character, e.g. a leveling plan and a raid respec
