@@ -580,6 +580,11 @@ local function HookTalentFrame()
 	else
 		b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -12)
 	end
+	-- One strata above the talent window: some of its own frames cover the
+	-- spot left of the search box and took the clicks.
+	local above = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG", DIALOG = "FULLSCREEN" }
+	b:SetFrameStrata(above[f:GetFrameStrata()] or "HIGH")
+	if b.SetFixedFrameStrata then b:SetFixedFrameStrata(true) end
 	b:SetFrameLevel(f:GetFrameLevel() + 50)
 	b:SetText("Boverket")
 	b:SetScript("OnClick", function() ns.ToggleWindow() end)

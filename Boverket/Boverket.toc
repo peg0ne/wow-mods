@@ -3,7 +3,7 @@
 ## Category: offentlig sekt
 ## IconTexture: Interface\Icons\INV_Misc_Book_11
 ## Notes: Plan your talents ahead: click them into your three trees in the order you will take them (level 10, 11, ...), with the game's tier and prerequisite rules checked. Then the plan tells you what to pick: a chat line when you have a point to spend, the next talent marked in the game's talent window, and a button that learns it. With dual spec each spec has its own plan, and the active spec's is the one followed. /bov opens the planner.
-## Version: 0.2.1
+## Version: 0.2.2
 ## Dependencies: Statskontoret
 ## SavedVariables: BoverketDB
 ## SavedVariablesPerCharacter: BoverketCharDB
