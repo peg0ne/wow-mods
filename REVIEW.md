@@ -2,6 +2,7 @@
 
 ## Waiting
 - [ ] Folkhälsomyndigheten 0.2: one Paus reminder (stretch + eyes) and the flight reminder at 25% — restart WoW, the bar has four icons and no Sträck; /fhm test ögon shows "Sträck på dig och vila ögonen" with a 20 s Starta; take a flight path and a reminder a quarter or more along should pop up as you take off (claude)
+- [ ] Boverket 0.2.1: the Boverket button no longer covers the talent search box — /reload, open the talent window; the button sits left of the search box with nothing overlapping (claude)
 
 ## Checked
 - [x] Folkhälsomyndigheten 0.1.3: finishing a reminder plays a soft click, not the quest-complete/level-up jingle — restart WoW, mark a reminder done (or wait for one and click Klar) (claude) (checked 2026-12-17)

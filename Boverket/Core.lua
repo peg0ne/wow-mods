@@ -574,7 +574,12 @@ local function HookTalentFrame()
 	end)
 	local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	b:SetSize(100, 22)
-	b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -12)
+	-- Left of the game's talent search box, which sits in the top right corner.
+	if f.SearchBox then
+		b:SetPoint("RIGHT", f.SearchBox, "LEFT", -12, 0)
+	else
+		b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -12)
+	end
 	b:SetFrameLevel(f:GetFrameLevel() + 50)
 	b:SetText("Boverket")
 	b:SetScript("OnClick", function() ns.ToggleWindow() end)
