@@ -1,11 +1,6 @@
 # Review
 
 ## Waiting
-- [ ] Statskontoret 0.2.2: the guild's stamp in the round corner of our windows — restart WoW, open /polisen and /gpanel addons (claude)
-- [ ] Polisen 0.6 warnings: louder the more they have killed — restart WoW, /polisen test 1, 2, 3 and 4; from 2 the screen edges flash red, 3 and 4 name the victims and sound several times (claude)
-- [ ] Polisen 0.6 graphs — /polisen, tab Statistik: four graphs, nothing overlaps, hovering a column or bar shows its numbers (claude)
-- [ ] Polisen 0.6 bounties — /polisen, pick someone under Efterlysta, fill in gold and times, Utlys skottpeng; a guildmate on 0.6 sees it under Skottpengar, and when they kill that player you get a line, at the last kill a banner saying who to pay (claude)
-- [ ] Gildepanel 2.21.22 auto loot — /gpanel addons, tab Spelet, the auto loot box under Gildepanel; switch it and loot something, the game's own option follows (claude)
 
 ## Checked
 - [x] Boverket 0.2.2: the Boverket button on the talent window can be clicked and does not cover the search box — /reload, open the talent window, click the button left of the search box; the planner opens (claude) (checked 2026-12-20)
@@ -13,3 +8,8 @@
 - [x] Boverket 0.2: a plan per spec — /reload, /bov test should print "aktiv spec 1" and where that came from; switch spec at the trainer/talent window, /bov test should then say spec 2 and /bov show spec 2's (empty) plan, the spec button switches between the two plans (claude) (checked 2026-12-18)
 - [x] dual spec handling for bov (you) (checked 2026-12-19)
 - [x] Folkhälsomyndigheten 0.2: one Paus reminder (stretch + eyes) and the flight reminder at 25% — restart WoW, the bar has four icons and no Sträck; /fhm test ögon shows "Sträck på dig och vila ögonen" with a 20 s Starta; take a flight path and a reminder a quarter or more along should pop up as you take off (claude) (checked 2026-12-20)
+- [x] Polisen 0.6 warnings: louder the more they have killed — restart WoW, /polisen test 1, 2, 3 and 4; from 2 the screen edges flash red, 3 and 4 name the victims and sound several times (claude) (checked 2026-12-26)
+- [x] Polisen 0.6 graphs — /polisen, tab Statistik: four graphs, nothing overlaps, hovering a column or bar shows its numbers (claude) (checked 2026-12-26)
+- [x] Polisen 0.6 bounties — /polisen, pick someone under Efterlysta, fill in gold and times, Utlys skottpeng; a guildmate on 0.6 sees it under Skottpengar, and when they kill that player you get a line, at the last kill a banner saying who to pay (claude) (checked 2026-12-26)
+- [x] Gildepanel 2.21.22 auto loot — /gpanel addons, tab Spelet, the auto loot box under Gildepanel; switch it and loot something, the game's own option follows (claude) (checked 2026-12-26)
+- [x] Statskontoret 0.2.2: the guild's stamp in the round corner of our windows — restart WoW, open /polisen and /gpanel addons (claude) (checked 2026-12-26)
