@@ -20,8 +20,7 @@ function S.HasTemplate(name)
 end
 
 -- The look of Skatteverket's panel: the game's portrait window (like the
--- Character window) with the guild's lightning bolt from Skatteverket's
--- art, the title on the title bar and a recessed inset. Falls back to the
+-- Character window) with the guild's stamp as its portrait, the title on the title bar and a recessed inset. Falls back to the
 -- old dialog look on a client without the template, as Skatteverket does.
 -- Returns the frame and whether the portrait template was used.
 --
@@ -35,8 +34,9 @@ function S.Panel(name, titleText)
 	if S.HasTemplate("ButtonFrameTemplate") then ok, f = pcall(CreateFrame, "Frame", name, UIParent, "ButtonFrameTemplate") end
 	if ok and f then
 		portraitLook = true
-		local bolt = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Skatteverket")
-		local art = bolt and "Interface\\AddOns\\Skatteverket\\Media\\Bolt" or "Interface\\Icons\\Spell_Nature_Lightning"
+		-- Our own copy of the guild's stamp (0.2.2). It was Skatteverket's bolt
+		-- until a new version of that addon dropped the file.
+		local art = "Interface\\AddOns\\Statskontoret\\Media\\Stamp"
 		local portrait = f.portrait or f.Portrait or (f.PortraitContainer and f.PortraitContainer.portrait)
 			or _G[name .. "Portrait"]
 		if f.SetPortraitToAsset then

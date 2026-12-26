@@ -954,6 +954,8 @@ local WINDOWS = {
 -- under: the key of an item in the same group this one belongs to; it is
 -- indented and greyed out while that one is off.
 -- tip: a tooltip for the box.
+-- cvar: a setting of the game's own ("0" or "1") instead of a key in db; the
+-- game saves it, so nothing is kept here.
 local SETTINGS = {
 	{ addon = "Atervinningscentralen", tab = "game", title = "Återvinningscentralen", db = "AtervinningscentralenDB", items = {
 		{ key = "sell", label = "Sälj grått hos handlare", default = true },
@@ -1078,6 +1080,8 @@ local SETTINGS = {
 			tip = "En rad i chatten med nästa talang i din plan (/bov) när du går upp en nivå och vid inloggning." },
 	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {
+		{ cvar = "autoLootDefault", label = "Plocka allt automatiskt (auto loot)",
+			tip = "Spelets egen inställning: allt plockas när du öppnar ett lik eller en kista. Håll in Shift (eller din egen knapp för det) för att göra tvärtom en gång." },
 		{ key = "warn", label = "Förvarna innan skatteställningen sjunker", default = true },
 		{ key = "celebrate", label = "Fira när du betalar skatt", default = true },
 		{ key = "celebrateQuiet", label = "Med ljud", invert = true },
@@ -1118,7 +1122,21 @@ local function TurnOn(name, label)
 	if popup then popup.data = name end
 end
 
+local function GetGameSetting(cvar)
+	local get = C_CVar and C_CVar.GetCVar or GetCVar
+	local ok, v = pcall(get, cvar)
+	return ok and v == "1"
+end
+
+-- Returns what the game took.
+local function SetGameSetting(cvar, on)
+	local set = C_CVar and C_CVar.SetCVar or SetCVar
+	pcall(set, cvar, on and "1" or "0")
+	return GetGameSetting(cvar)
+end
+
 local function SettingValue(group, item)
+	if item.cvar then return GetGameSetting(item.cvar) end
 	local t = _G[group.db]
 	if type(t) ~= "table" then return false end
 	local v = t[item.key]
@@ -1129,6 +1147,7 @@ local function SettingValue(group, item)
 end
 
 local function SetSetting(group, item, on)
+	if item.cvar then SetGameSetting(item.cvar, on) return end
 	if item.slash then
 		-- { key, toggle } or { key, turn on, turn off }. Run it only if the
 		-- value is not already right.
@@ -1161,7 +1180,7 @@ local function RefreshHub()
 		local loaded = Loaded(row.group.addon) and type(_G[row.group.db]) == "table"
 		row.header:SetText(row.group.title .. (loaded and "" or "  |cff808080(inte på)|r"))
 		local on = {}
-		for _, cb in ipairs(row.boxes) do on[cb.item.key] = loaded and SettingValue(row.group, cb.item) end
+		for _, cb in ipairs(row.boxes) do on[cb.item.key or cb.item.cvar] = loaded and SettingValue(row.group, cb.item) end
 		for _, sl in ipairs(row.sliders) do
 			local t = _G[row.group.db]
 			local v = loaded and type(t) == "table" and tonumber(t[sl.item.key]) or sl.item.default or sl.item.steps[1]
@@ -1178,7 +1197,7 @@ local function RefreshHub()
 		end
 		for _, cb in ipairs(row.boxes) do
 			local usable = loaded and (not cb.item.under or on[cb.item.under])
-			cb:SetChecked(on[cb.item.key])
+			cb:SetChecked(on[cb.item.key or cb.item.cvar])
 			if cb.swatch then
 				local t = _G[row.group.db]
 				local c = type(t) == "table" and type(t[cb.item.swatch.key]) == "table" and t[cb.item.swatch.key] or cb.item.swatch.default
@@ -1601,12 +1620,8 @@ local function BuildShow()
 	b.bolt = b:CreateTexture(nil, "OVERLAY")
 	b.bolt:SetSize(64, 64)
 	b.bolt:SetPoint("CENTER", b.star)
-	-- The guild's stamp from Bolagsverket (2.21.6); without it the old bolt.
-	if Loaded("Bolagsverket") then
-		b.bolt:SetTexture("Interface\\AddOns\\Bolagsverket\\Media\\Stamp")
-	else
-		b.bolt:SetTexture(Loaded("Skatteverket") and "Interface\\AddOns\\Skatteverket\\Media\\Bolt" or "Interface\\Icons\\Spell_Nature_Lightning")
-	end
+	-- The guild's stamp.
+	b.bolt:SetTexture("Interface\\AddOns\\Statskontoret\\Media\\Stamp")
 	b.title = b:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
 	if not pcall(b.title.SetFont, b.title, FONT, 44, "THICKOUTLINE") then b.title:SetFontObject("GameFontNormalHuge") end
 	b.title:SetPoint("CENTER", b.band, "CENTER", 0, 16)
@@ -2307,6 +2322,10 @@ SlashCmdList.GILDEPANEL = function(msg)
 			Print("längsta kameraavstånd: " .. CameraText(got) .. ".")
 		end
 		if hub and hub:IsShown() then RefreshHub() end
+	elseif cmd == "loot" or cmd == "autoloot" then
+		local on = SetGameSetting("autoLootDefault", not GetGameSetting("autoLootDefault"))
+		Print(on and "plockar allt automatiskt (auto loot)." or "plockar inte automatiskt längre (auto loot av).")
+		if hub and hub:IsShown() then RefreshHub() end
 	elseif cmd == "firande" or cmd == "fanfare" then
 		if rest == "test" then
 			local was = db.celebrate
@@ -2351,6 +2370,6 @@ SlashCmdList.GILDEPANEL = function(msg)
 		db.warn = db.warn == false
 		Print(db.warn and "varnar en timme speltid innan ställningen sjunker." or "inga förvarningar.")
 	else
-		Print("/gpanel visar panelen. /gpanel addons, /gpanel kompakt, /gpanel lås, /gpanel minimap, /gpanel kamera 2.6, /gpanel skala 0.9, /gpanel återställ, /gpanel varning, /gpanel spårning, /gpanel idag, /gpanel dagens.")
+		Print("/gpanel visar panelen. /gpanel addons, /gpanel kompakt, /gpanel lås, /gpanel minimap, /gpanel kamera 2.6, /gpanel loot, /gpanel skala 0.9, /gpanel återställ, /gpanel varning, /gpanel spårning, /gpanel idag, /gpanel dagens.")
 	end
 end

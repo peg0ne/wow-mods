@@ -6,6 +6,7 @@
 -- When a reported player shows up (nameplate, target or mouseover; the
 -- combat log is closed to addons on Forever) you get a warning, the guild hears about it, and the
 -- player's tooltip shows the record. Incidents are kept for 30 days.
+-- The more members they have killed, the louder the warning (0.6, see LEVELS).
 --
 -- Guild channel:
 --   F;since                         send me incidents newer than since
@@ -17,6 +18,7 @@
 --   K;id;victim;guid;level;class;race;zone;stamp;hk   I (0.5) killed a hostile
 --                                   player; hk = 1 when the game gave an
 --                                   honorable kill for it
+--   W, H, Q, V                      bounties (0.6), see Bounties.lua
 --
 -- Victories (0.5): a hostile player we fought dies, see "Victories" below.
 -- Killing someone in the registry is celebrated by the whole guild.
@@ -48,6 +50,7 @@ local OLD_ANSWER_WAIT = 60 -- an answer without E (from 0.3) counts as complete 
 local function Now()
 	return GetServerTime and GetServerTime() or time()
 end
+ns.Now = Now
 
 local db
 ns.suspects = {}           -- key -> suspect (see Rebuild)
@@ -99,6 +102,7 @@ end
 
 -- Throttled: the server drops floods (see Statskontoret.Sender).
 local Send = Statskontoret.Sender(ns.PREFIX)
+ns.Send = Send
 
 ---------------------------------------------------------------------------
 -- Incidents and suspects.
@@ -237,6 +241,7 @@ end
 local function Clean(text)
 	return Cut((tostring(text or ""):gsub("[;|]", ",")), 40)
 end
+ns.Clean = Clean
 
 local function SendIncident(inc)
 	Send(string.format("I;%s;%s;%s;%s;%s;%s;%s;%s;%d", Clean(inc.id), Clean(inc.victim), Clean(inc.suspect),
@@ -340,21 +345,121 @@ end
 ---------------------------------------------------------------------------
 -- Sightings.
 
+-- How dangerous a reported player is, by reports in the last 30 days (0.6).
+-- In a month of real data 4 of 5 had one report and 3 of 219 had six or
+-- more, so the top level stays rare.
+--   from     reports needed
+--   flashes  times the screen's edges flash red
+--   sounds   times the alarm sounds, a second apart
+--   victims  a second line on the screen naming who they have killed most
+local LEVELS = {
+	{ from = 1, label = "Efterlyst", hex = "ffd100", flashes = 0, sounds = 1, hold = 3 },
+	{ from = 2, label = "Återfallsförbrytare", hex = "ff9933", flashes = 1, sounds = 1, hold = 4 },
+	{ from = 4, label = "Seriemördare", hex = "ff5533", flashes = 3, sounds = 2, hold = 6, victims = true },
+	{ from = 6, label = "Samhällsfara", hex = "ff2020", flashes = 6, sounds = 4, hold = 8, victims = true },
+}
+
+-- The danger level (1-4) for a number of reports, and its entry in LEVELS.
+function ns.Danger(count)
+	local n = 1
+	for i, level in ipairs(LEVELS) do
+		if count >= level.from then n = i end
+	end
+	return n, LEVELS[n]
+end
+
+-- The level's name in its color.
+function ns.DangerText(count)
+	local _, danger = ns.Danger(count)
+	return "|cff" .. danger.hex .. danger.label .. "|r"
+end
+
+-- Red edges around the screen, pulsing once a second.
+local edge
+local function Flash(times)
+	if times < 1 then return end
+	if not edge then
+		edge = CreateFrame("Frame", nil, UIParent)
+		edge:SetAllPoints(UIParent)
+		edge:SetFrameStrata("FULLSCREEN_DIALOG")
+		edge:EnableMouse(false)
+		edge:Hide()
+		local tex = edge:CreateTexture(nil, "BACKGROUND")
+		tex:SetAllPoints()
+		tex:SetTexture("Interface\\FullScreenTextures\\LowHealth")
+		tex:SetBlendMode("ADD")
+		edge:SetScript("OnUpdate", function(self, elapsed)
+			self.t = self.t + elapsed
+			if self.t >= self.times then self:Hide() return end
+			self:SetAlpha(math.abs(math.sin(self.t * math.pi)))
+		end)
+	end
+	edge.t, edge.times = 0, times
+	edge:SetAlpha(0)
+	edge:Show()
+end
+
+local function Siren(times)
+	if not PlaySound or not SOUNDKIT or not SOUNDKIT.RAID_WARNING then return end
+	for i = 0, times - 1 do
+		-- Every other sound is an alarm clock, so it doesn't pass for a raid warning.
+		local kit = i % 2 == 1 and SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.RAID_WARNING
+		if i == 0 then PlaySound(kit) else C_Timer.After(i, function() PlaySound(kit) end) end
+	end
+end
+
+-- "Dödade Tungan Lingonsson 4 gånger, Maude Myggbett 2 gånger": the worst three.
+local function VictimText(s)
+	local list = {}
+	for name, n in pairs(s.victims) do table.insert(list, { name = name, n = n }) end
+	table.sort(list, function(a, b)
+		if a.n ~= b.n then return a.n > b.n end
+		return a.name < b.name
+	end)
+	local parts = {}
+	for i = 1, math.min(3, #list) do
+		local v = list[i]
+		parts[i] = (ns.IsMe(v.name) and "dig" or v.name) .. (v.n > 1 and string.format(" %d gånger", v.n) or "")
+	end
+	return "Har dödat " .. table.concat(parts, ", ") .. (#list > 3 and " med flera" or "") .. "."
+end
+
 local function Alarm(s, zone, level, spotter)
+	local n, danger = ns.Danger(s.count)
+	local _, bounty = ns.BountiesOn(s.guid, s.name)
+	local reward = bounty and (" Skottpeng: " .. ns.GoldText(bounty) .. ".") or ""
 	local text = string.format("%s (%d anmälning%s) %s", s.name, s.count, s.count == 1 and "" or "ar",
 		spotter and ("syns i " .. (zone or "?") .. " enligt " .. spotter) or "är i närheten!")
-	Print(ns.ClassText(s.class, text) .. (level and level ~= 0 and (" Nivå " .. ns.LevelText(level) .. ".") or ""))
+	Print((n > 1 and (ns.DangerText(s.count) .. " ") or "") .. ns.ClassText(s.class, text)
+		.. (level and level ~= 0 and (" Nivå " .. ns.LevelText(level) .. ".") or "")
+		.. (danger.victims and (" " .. VictimText(s)) or "") .. reward)
 	if db.alarm and not spotter then
 		if RaidNotice_AddMessage and RaidWarningFrame then
-			RaidNotice_AddMessage(RaidWarningFrame, "Polisen: " .. text, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.3, b = 0.1 })
+			local color = ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.3, b = 0.1 }
+			if n > 1 then
+				local function Part(i) return tonumber(danger.hex:sub(i, i + 1), 16) / 255 end
+				color = { r = Part(1), g = Part(3), b = Part(5) }
+			end
+			RaidNotice_AddMessage(RaidWarningFrame, (n > 1 and danger.label or "Polisen") .. ": " .. text .. reward, color, danger.hold)
+			if danger.victims then RaidNotice_AddMessage(RaidWarningFrame, VictimText(s), color, danger.hold) end
 		end
-		if PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
+		Flash(danger.flashes)
+		Siren(danger.sounds)
 	end
+end
+
+-- /polisen test 1-4: what a warning of that level looks and sounds like,
+-- with a made-up suspect. Nothing is saved or sent.
+local function TestAlarm(n)
+	local count = LEVELS[n].from
+	Alarm({ name = "Testskurken", class = "ROGUE", count = count,
+		victims = { [ns.Me() or UnitName("player")] = math.ceil(count / 2), ["Test Testsson"] = math.floor(count / 2) } }, nil, -1)
+	if not db.alarm then Print("varningar på skärmen och ljud är av (/polisen larm), så bara chattraden visas.") end
 end
 
 local function Seen(guid, name, level)
 	local s = ns.Suspect(guid, name)
-	if not s then return end
+	if not s then ns.BountySeen(guid, name) return end
 	local key = s.key
 	if GetTime() - (warned[key] or -999) < WARN_EVERY then return end
 	warned[key] = GetTime()
@@ -374,6 +479,7 @@ local function Plain(v)
 	if (issecretvalue and issecretvalue(v)) or v == nil then return nil end
 	return v
 end
+ns.Plain = Plain
 
 local function CheckUnit(unit)
 	-- Every enemy in a battleground or arena is there to fight; no sightings.
@@ -450,6 +556,7 @@ end
 local function Fanfare()
 	if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.LEVELUPSOUND or 888) end
 end
+ns.Fanfare = Fanfare
 
 local function AddKill(k)
 	if db.kills[k.id] or k.time < time() - KEEP_DAYS * 86400 then return false end
@@ -527,6 +634,7 @@ local function Celebrate(k, mine)
 		end
 		Fanfare()
 	end
+	ns.SettleBounties(k, mine)
 end
 
 local function Kill(foe, hk)
@@ -692,6 +800,21 @@ if ChatFrame_AddMessageEventFilter then
 	end)
 end
 
+-- A hostile player we have heard of, by name in any case: { name, guid,
+-- class }, or nil.
+function ns.KnownPlayer(name)
+	name = name:lower()
+	for _, s in pairs(ns.suspects) do
+		if s.name:lower() == name then return { name = s.name, guid = s.guid, class = s.class } end
+	end
+	for _, foe in pairs(foes) do
+		if foe.name:lower() == name then return { name = foe.name, guid = foe.guid, class = foe.class } end
+	end
+	for _, k in pairs(db.kills) do
+		if k.victim:lower() == name then return { name = k.victim, guid = k.guid, class = k.class } end
+	end
+end
+
 -- Victories, newest first.
 function ns.Kills()
 	local list = {}
@@ -708,9 +831,20 @@ local function OnTooltipUnit(tooltip)
 	local _, unit = tooltip:GetUnit()
 	unit = Plain(unit)
 	if not unit or not Plain(UnitIsPlayer(unit)) then return end
-	local s = ns.Suspect(Plain(UnitGUID(unit)), Plain(UnitName(unit)))
+	local guid, name = Plain(UnitGUID(unit)), Plain(UnitName(unit))
+	local s = ns.Suspect(guid, name)
+	local bounties, gold = ns.BountiesOn(guid, name)
+	if bounties then
+		local by = {}
+		for _, b in ipairs(bounties) do
+			if not tContains(by, b.by) then table.insert(by, b.by) end
+		end
+		tooltip:AddLine(string.format("Skottpeng: %s, från %s", ns.GoldText(gold), Join(by)), 1, 0.82, 0)
+		if not s then tooltip:Show() end
+	end
 	if not s then return end
-	tooltip:AddLine(string.format("Polisen: %d anmälning%s", s.count, s.count == 1 and "" or "ar"), 1, 0.2, 0.2)
+	tooltip:AddLine(string.format("Polisen: %d anmälning%s", s.count, s.count == 1 and "" or "ar")
+		.. (ns.Danger(s.count) > 1 and (", " .. ns.DangerText(s.count)) or ""), 1, 0.2, 0.2)
 	if s.last then
 		tooltip:AddLine(string.format("Senast: dödade %s i %s %s", s.last.victim, s.last.zone, ns.Ago(s.last.time)), 1, 0.5, 0.5)
 	end
@@ -746,6 +880,7 @@ local function OnAddonMessage(prefix, msg, channel, sender)
 	elseif f[1] == "E" then OnEnd(f)
 	elseif f[1] == "S" then OnSeen(sender, f)
 	elseif f[1] == "K" then OnKill(sender, f)
+	else ns.OnBountyMessage(sender, f)
 	end
 end
 
@@ -797,6 +932,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 			db.incidents = db.incidents or {}
 			db.forgotten = db.forgotten or {}
 			db.kills = db.kills or {}
+			db.bounties = db.bounties or {}
 			if db.alarm == nil then db.alarm = true end
 			if db.guildChat == nil then db.guildChat = true end
 			ns.db = db
@@ -813,6 +949,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 		local register = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix or RegisterAddonMessagePrefix
 		if register then register(ns.PREFIX) end
 		C_Timer.After(20, StartSync)
+		C_Timer.After(25, ns.StartBounties)
 		C_Timer.NewTicker(300, PruneFoes)
 	elseif event == "CHAT_MSG_ADDON" then
 		OnAddonMessage(...)
@@ -827,8 +964,8 @@ events:SetScript("OnEvent", function(_, event, ...)
 			or event == "PLAYER_TARGET_CHANGED" and "target"
 			or event == "UPDATE_MOUSEOVER_UNIT" and "mouseover"
 		Watch(unit)
-		-- Sightings: only when somebody is reported.
-		if next(ns.suspects) then CheckUnit(unit) end
+		-- Sightings: only when somebody is reported or has a bounty.
+		if next(ns.suspects) or next(db.bounties) then CheckUnit(unit) end
 	end
 end)
 
@@ -853,9 +990,15 @@ SlashCmdList.POLISEN = function(msg)
 	elseif cmd == "jubel" then
 		db.noCheer = not db.noCheer
 		Print(db.noCheer and "segrar firas bara i chatten." or "segrar firas med text på skärmen och ljud.")
+	elseif cmd:match("^skottpeng") then
+		-- From the text as typed: the name keeps its capitals.
+		ns.BountyCommand(strtrim(strtrim(msg):sub(#"skottpeng" + 1)))
+	elseif cmd == "test" or cmd:match("^test%s") then
+		local n = tonumber(cmd:match("^test%s+(%d+)$") or (cmd == "test" and "4"))
+		if n and LEVELS[n] then TestAlarm(n) else Print("så här: /polisen test 1, 2, 3 eller 4.") end
 	elseif cmd == "" then
 		ns.ToggleWindow()
 	else
-		Print("/polisen öppnar fönstret, /polisen larm slår av eller på varningen på skärmen, /polisen tyst döljer andras observationer, /polisen jubel slår av eller på firandet av segrar på skärmen, /polisen gillet slår av eller på dina segrar i gillechatten.")
+		Print("/polisen öppnar fönstret, /polisen skottpeng 50 x3 utlyser en skottpeng på 50 guld för att fälla ditt mål tre gånger (eller skriv ett namn efter), /polisen larm slår av eller på varningen på skärmen, /polisen test 1-4 visar hur varningarna ser ut, /polisen tyst döljer andras observationer, /polisen jubel slår av eller på firandet av segrar på skärmen, /polisen gillet slår av eller på dina segrar i gillechatten.")
 	end
 end

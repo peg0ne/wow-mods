@@ -1,4 +1,5 @@
 ## Proposed
+- [ ] Polisen: fill in the mail (recipient and gold) for a fulfilled bounty when you open a mailbox, and mark it paid (claude)
 
 
 ## Approved

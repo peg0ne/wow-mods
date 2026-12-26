@@ -2,9 +2,11 @@
 ## Title: Polisen
 ## Category: offentlig sekt
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot
-## Notes: PvP incident log for offentlig sekt: hostile players who kill guild members are reported, you get a warning when one shows up, the guild hears who spotted whom, and their tooltip shows the record. Killing a hostile player is celebrated, and the whole guild cheers when it is someone in the registry. /polisen lists the wanted and recent incidents. Needs Rättsmedicinalverket.
-## Version: 0.5.2
+## Notes: PvP incident log for offentlig sekt: hostile players who kill guild members are reported, you get a warning when one shows up, the guild hears who spotted whom, and their tooltip shows the record. The more members they have killed, the louder the warning. Killing a hostile player is celebrated, and the whole guild cheers when it is someone in the registry. /polisen lists the wanted and recent incidents, with graphs of when and where they happen. Put a bounty on a player and hear who collected it (/polisen skottpeng 50 x3). Needs Rättsmedicinalverket.
+## Version: 0.6
 ## Dependencies: Rattsmedicinalverket, Statskontoret
 ## SavedVariables: PolisenDB
 Core.lua
+Graphs.lua
+Bounties.lua
 Window.lua
