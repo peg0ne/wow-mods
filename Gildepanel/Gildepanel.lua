@@ -1054,6 +1054,8 @@ local SETTINGS = {
 		{ key = "target", label = "Målets porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "mål på", "mål av" } },
 		{ key = "player", label = "Mitt porträtt", under = "on", slash = { "SAKERHETSPOLISEN", "spelare på", "spelare av" } },
 		{ key = "strength", label = "Styrka", default = 2, under = "on", steps = { 1, 3, "SAKERHETSPOLISEN", "styrka" } },
+		{ key = "dots", label = "Dottar på målet (rogue)", slash = { "SAKERHETSPOLISEN", "dottar på", "dottar av" },
+			tip = "Tid kvar på Garrote, Rupture, Hemorrhage, Expose Armor och Slice and Dice, och hur stor del av striden de tre sista varit uppe. /sapo dottar flytta flyttar dem." },
 	} },
 	-- On/off and the bar through the command: they show or hide things at once.
 	{ addon = "Folkhalsomyndigheten", tab = "game", title = "Folkhälsomyndigheten", db = "FolkhalsomyndighetenDB", items = {

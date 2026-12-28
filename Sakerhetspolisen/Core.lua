@@ -10,7 +10,7 @@
 -- keeps them on the target. The glow is our own frame, a child of the button
 -- or unit frame (so it hides with it); Blizzard's frames are only read.
 
-local ADDON = ...
+local ADDON, ns = ...
 
 local PULSE = 0.45          -- seconds from dim to bright
 local COLOR = { 1, 0.6, 0.15 }
@@ -47,6 +47,7 @@ local function Points()
 	end
 	return have, most
 end
+ns.Points = Points
 
 local function Portrait(which)
 	if which == "player" then
@@ -318,6 +319,10 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 	elseif msg == "båda" or msg == "bada" then
 		db.target, db.player = true, true
 		Print("glöden visas på " .. Where() .. ".")
+	elseif cmd == "dottar" or cmd == "dots" then
+		-- Dots.lua was new in 0.5: a /reload doesn't load a new file.
+		Print(ns.DotsCommand and ns.DotsCommand(arg) or "starta om WoW för att få dottarna.")
+		return
 	elseif cmd == "styrka" then
 		local n = tonumber(arg)
 		if n and n >= 1 and n <= 3 then
@@ -340,7 +345,7 @@ SlashCmdList.SAKERHETSPOLISEN = function(msg)
 		Print(string.format("visar glöden i 5 sekunder på %s. Kombopoäng nu: %d av %d. Avslutare på aktionsfälten: %d.%s", Where(), have, most, count,
 			(db.target and not UnitExists("target")) and " Välj ett mål för att se den på målets porträtt." or ""))
 	else
-		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo knappar, /sapo mål och /sapo spelare slår på eller av glöden på avslutarna, målets och ditt porträtt, /sapo båda båda porträtten; /sapo styrka 1-3 hur stark den är; /sapo test visar den.")
+		Print("/sapo slår på eller av glöden (/sapo på, /sapo av); /sapo knappar, /sapo mål och /sapo spelare slår på eller av glöden på avslutarna, målets och ditt porträtt, /sapo båda båda porträtten; /sapo styrka 1-3 hur stark den är; /sapo test visar den. /sapo dottar visar dina dottar på målet (rogue).")
 		return
 	end
 	Update()
@@ -366,6 +371,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
 			db.buttons = true
 			db.target = false
 		end
+		if ns.DotsInit then ns.DotsInit(db) end
 		self:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 		self:RegisterUnitEvent("UNIT_MAXPOWER", "player")
 		self:RegisterEvent("PLAYER_TARGET_CHANGED")

@@ -1,6 +1,7 @@
 # Review
 
 ## Waiting
+- [ ] Säkerhetspolisen 0.5 dots — restart WoW on the rogue, /sapo dottar, then /sapo dottar flytta to place it; Garrote, Rupture, Hemorrhage and Expose Armor count down on the target, and Slice and Dice on you, like the game's own debuff timers (also after a dodge, a target switch and in a dungeon), and the last three show their share of the fight in percent (claude)
 
 ## Checked
 - [x] Boverket 0.2.2: the Boverket button on the talent window can be clicked and does not cover the search box — /reload, open the talent window, click the button left of the search box; the planner opens (claude) (checked 2026-12-20)
