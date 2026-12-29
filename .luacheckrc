@@ -33,6 +33,8 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
+	-- Transmog (Konsumentverket).
+	"C_TransmogCollection", "Model_ApplyUICamera",
 	-- The mailbox's Send tab (Polisen).
 	"MailFrame", "MailFrameTab_OnClick", "SendMail", "SendMailNameEditBox", "SendMailSubjectEditBox", "SendMailSendMoneyButton", "SendMailMoney",
 	"MoneyInputFrame_SetCopper", "GetSendMailMoney",

@@ -1,4 +1,5 @@
 ## Proposed
+- [ ] Konsumentverket: save transmog outfits by name, and show which pieces are for sale again after each scan (claude)
 
 
 ## Approved

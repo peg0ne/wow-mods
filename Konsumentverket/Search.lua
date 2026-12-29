@@ -77,6 +77,9 @@ local function CanWear(class, sub, level)
 	return learnt[sub] ~= nil and level >= learnt[sub]
 end
 
+-- For the transmog window (Transmog.lua).
+ns.SLOT_OF, ns.CanWear = SLOT_OF, CanWear
+
 local frame, rows, list = nil, {}, {}
 local offset, source = 0, "all"
 local pending = false   -- a background search found a different list
@@ -187,6 +190,9 @@ end
 
 local scanning, scanItems, scanStarted = false, nil, 0
 
+function ns.AHOpen() return ahOpen end
+function ns.Scanning() return scanning end
+
 local function ItemLink(id, suffix)
 	if suffix and suffix ~= 0 then return string.format("item:%d:0:0:0:0:0:%d", id, suffix) end
 	return "item:" .. id
@@ -231,6 +237,7 @@ local function ReadBrowse()
 		ns.Print(string.format("auktionshuset skannat: %d sorters rustning och vapen.", n))
 		offset = 0
 		if ns.RefreshSearch then ns.RefreshSearch() end
+		if ns.ScanDone then ns.ScanDone() end
 		return
 	end
 	SearchSoon()
@@ -260,6 +267,7 @@ function ns.ScanAH()
 			scanning, scanItems = false, nil
 			ns.Print("inget svar från auktionshuset på en minut; försök igen.")
 			if ns.RefreshSearch then ns.RefreshSearch() end
+			if ns.ScanDone then ns.ScanDone() end
 		end
 	end)
 end
@@ -505,10 +513,11 @@ local function ShowTooltip(row)
 	GameTooltip:Show()
 end
 
-local function SearchInAH(e)
+function ns.SearchInAH(name)
 	local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
-	local name = e.info and e.info.name
 	if not bar or not name then return end
+	-- A category chosen on the left would narrow the search.
+	pcall(function() AuctionHouseFrame.CategoriesList:SetSelectedCategory(nil) end)
 	pcall(function()
 		bar.SearchBox:SetText(name)
 		bar:StartSearch()
@@ -585,7 +594,7 @@ local function Build()
 				local _, link = ItemInfo(e.link)
 				if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
 			elseif e.ah and ahOpen then
-				SearchInAH(e)
+				ns.SearchInAH(e.info and e.info.name)
 			end
 		end)
 		rows[i] = row

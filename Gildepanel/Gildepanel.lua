@@ -941,6 +941,7 @@ local WINDOWS = {
 	{ "SCB", "SCB", "SCB" },
 	{ "Konsumentverket", "Konsumentverket", "KONSUMENTVERKET" },
 	{ "Konsumentverket", "Sök utrustning", "KONSUMENTVERKET", "sök" },
+	{ "Konsumentverket", "Transmog", "KONSUMENTVERKET", "transmog" },
 	{ "PTS", "Chattkanaler", "PTS" },
 	{ "Spelinspektionen", "Darkmoon Faire", "SPELINSPEKTIONEN" },
 	{ "Boverket", "Talangplan", "BOVERKET" },
