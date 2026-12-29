@@ -219,7 +219,7 @@ local function ReadBrowse()
 		local key = r.itemKey
 		if key and key.itemID and r.minPrice then
 			local k = key.itemID .. ":" .. (key.itemSuffix or 0)
-			into[k] = { id = key.itemID, suffix = key.itemSuffix, price = r.minPrice, qty = r.totalQuantity, at = now }
+			into[k] = { id = key.itemID, suffix = key.itemSuffix, level = key.itemLevel, price = r.minPrice, qty = r.totalQuantity, at = now }
 		end
 	end
 	local full = not ah.HasFullBrowseResults or ah.HasFullBrowseResults()
@@ -230,7 +230,7 @@ local function ReadBrowse()
 			return
 		end
 		scanning = false
-		db.ah = { at = now, items = scanItems }
+		db.ah = { at = now, items = scanItems, levels = true }
 		scanItems = nil
 		local n = 0
 		for _ in pairs(db.ah.items) do n = n + 1 end

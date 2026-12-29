@@ -8,7 +8,12 @@
 -- Point at a card and the figure beside the grid tries it on; click to keep it
 -- on and build an outfit; right-click to see what goes with it (items sharing
 -- its name: "Black Mageweave"). The outfit is listed under the figure with
--- its price; click a line there to search for the item in the auction house.
+-- its price; click a line there to search for the item in the auction house,
+-- Köp to buy it (Buy.lua), or + to put it in the basket. Alt-click a card puts
+-- it in the basket directly. Köp korgen buys the basket, each
+-- piece with a click to approve its price and one to buy.
+-- Outfits are saved by name under Önskelistor, which says how many of each
+-- one's looks you have and how many of the rest the latest scan has for sale.
 -- "Nyss provade" shows what you clicked lately, latest first, and also what
 -- you ctrl-clicked in the auction house's own window, so a look you liked is
 -- not lost when you try the next one.
@@ -20,7 +25,7 @@ local COLS, ROWS = 5, 3
 local PER_PAGE = COLS * ROWS
 local CARD_W, CARD_H = 134, 172
 local WIDTH, HEIGHT = 1080, 740
-local FIGURE_H, LINE_H = 370, 13
+local FIGURE_H, LINE_H, LINES = 370, 16, 8
 local ARMOR = 4
 
 -- key, label; "all" first. Matches Search.lua's slots, plus shirts and
@@ -32,7 +37,8 @@ local SLOTS = {
 }
 local LABEL = {}
 for _, s in ipairs(SLOTS) do LABEL[s[1]] = s[2] end
-local EXTRA = { INVTYPE_BODY = "shirt", INVTYPE_TABARD = "tabard" }
+-- Search.lua counts off-hand weapons as weapons; here they go by the hand.
+local EXTRA = { INVTYPE_BODY = "shirt", INVTYPE_TABARD = "tabard", INVTYPE_WEAPONOFFHAND = "offhand" }
 -- In the inventory type's place, relics show nothing.
 local HIDDEN = { INVTYPE_RELIC = true }
 -- Slots where the armor type matters (cloaks are all cloth to the game).
@@ -41,6 +47,28 @@ local TYPED = { head = true, shoulder = true, chest = true, wrist = true, hands 
 local HELD = { weapon = true, offhand = true, ranged = true }
 local TYPES = { { 1, "Cloth" }, { 2, "Leather" }, { 3, "Mail" }, { 4, "Plate" } }
 
+-- What the slots held in a hand are divided into, in place of the armor
+-- types: label and the game's weapon subclasses. One- and two-handed are
+-- apart, as the game does not transmog between them. The last one takes the
+-- rest (fishing poles and such).
+local KINDS = {
+	weapon = { { "Dagger", 15 }, { "Sword", 7 }, { "Axe", 0 }, { "Mace", 4 }, { "Fist", 13 }, { "2H Sword", 8 }, { "2H Axe", 1 },
+		{ "2H Mace", 5 }, { "Polearm", 6 }, { "Staff", 10 }, { "Other" } },
+	offhand = { { "Weapon" }, { "Shield" }, { "Held" } },
+	ranged = { { "Bow", 2 }, { "Crossbow", 18 }, { "Gun", 3 }, { "Thrown", 16 }, { "Wand", 19 }, { "Other" } },
+}
+
+local function KindOf(s, class, sub)
+	if s == "offhand" then
+		if class ~= ARMOR then return "Weapon" end
+		return sub == 6 and "Shield" or "Held"
+	end
+	for _, kind in ipairs(KINDS[s]) do
+		if kind[2] == sub then return kind[1] end
+	end
+	return "Other"
+end
+
 local Instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
 local ItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 
@@ -48,8 +76,11 @@ local frame, figure, ahButton
 local cards, lines, chips = {}, {}, {}
 local list, page = {}, 1
 local slot, armorType, search = "all", nil, ""
+local kinds = {}       -- slot -> the kind chosen in it (KINDS), nil for all
 local recent = false   -- showing only what was tried on lately
 local outfit = {}      -- slot -> entry
+local basket = {}      -- entries to buy, in the order they were added
+local view, sideOffset = "outfit", 0   -- the list under the figure
 local hovered
 local looks = {}       -- item id -> { visual, source }
 local owned = {}       -- visual -> true, once known to be collected
@@ -71,6 +102,30 @@ local function Remember(id)
 	end
 	table.insert(set.tried, 1, id)
 	set.tried[KEEP + 1] = nil
+end
+
+---------------------------------------------------------------------------
+-- The basket, and what was bought (saved: a bought look is not collected
+-- until the piece is bound or sold, so it stays among the missing ones).
+
+local function Bought(e)
+	local set = Settings()
+	return set.bought and set.bought[e.visual] ~= nil
+end
+
+local function InBasket(e)
+	for i, other in ipairs(basket) do
+		if other.key == e.key then return i end
+	end
+end
+
+local function AddToBasket(e)
+	if e.price and not InBasket(e) and not Bought(e) then table.insert(basket, e) end
+end
+
+local function RemoveFromBasket(e)
+	local i = InBasket(e)
+	if i then table.remove(basket, i) end
 end
 
 ---------------------------------------------------------------------------
@@ -134,6 +189,84 @@ local function OwnType()
 	return best
 end
 
+local function CheaperFirst(a, b)
+	if a.price ~= b.price then return a.price < b.price end
+	if a.id ~= b.id then return a.id < b.id end
+	return (a.suffix or 0) < (b.suffix or 0)
+end
+
+-- What the latest scan has for sale of every look: slot .. visual -> the
+-- items, cheapest first. Made again when the scan or the auction house's
+-- results have changed (forSale = nil).
+local forSale
+local function ForSale(s, visual)
+	if not forSale then
+		forSale = {}
+		for _, a in pairs(ns.DB().ah and ns.DB().ah.items or {}) do
+			local itemSlot = SlotOf(a.id)
+			local look = itemSlot and Look(a.id)
+			if look then
+				local key = itemSlot .. look
+				forSale[key] = forSale[key] or {}
+				table.insert(forSale[key], a)
+			end
+		end
+		for _, offers in pairs(forSale) do table.sort(offers, CheaperFirst) end
+	end
+	return forSale[s .. visual]
+end
+
+-- Brings a kept piece (outfit, basket) up to date with the latest scan;
+-- without a price it is not for sale now.
+local function Reprice(e)
+	local offers = ForSale(e.slot, e.visual)
+	e.offers = offers or {}
+	e.price = offers and offers[1].price or nil
+	if offers then e.id = offers[1].id end
+end
+
+---------------------------------------------------------------------------
+-- Wishlists: saved outfits, { name, pieces = { { slot, id, visual, source } } }.
+
+-- How many of its looks you have (or have bought), how many of the rest are
+-- for sale, and what those cost.
+local function WishStatus(wish)
+	local have, sale, cost = 0, 0, 0
+	for _, p in ipairs(wish.pieces) do
+		if Bought(p) or Owned(p.visual, p.source) then
+			have = have + 1
+		else
+			local offers = ForSale(p.slot, p.visual)
+			if offers then sale, cost = sale + 1, cost + offers[1].price end
+		end
+	end
+	return have, sale, cost
+end
+
+local function SaveWish(name)
+	local set = Settings()
+	set.wishes = set.wishes or {}
+	local wish = { name = name, pieces = {} }
+	for _, s in ipairs(SLOTS) do
+		local e = outfit[s[1]]
+		if e then table.insert(wish.pieces, { slot = e.slot, id = e.id, visual = e.visual, source = e.source }) end
+	end
+	-- The same name again replaces it.
+	for i, other in ipairs(set.wishes) do
+		if other.name == name then set.wishes[i] = wish return end
+	end
+	table.insert(set.wishes, wish)
+end
+
+local function WearWish(wish)
+	wipe(outfit)
+	for _, p in ipairs(wish.pieces) do
+		local e = { key = p.slot .. p.visual, slot = p.slot, id = p.id, visual = p.visual, source = p.source }
+		Reprice(e)
+		outfit[p.slot] = e
+	end
+end
+
 local function Find()
 	local db, set = ns.DB(), Settings()
 	local byLook, needle = {}, search:lower()
@@ -147,6 +280,7 @@ local function Find()
 		local ok = s and (slot == "all" or s == slot) and (not order or order[a.id] ~= nil)
 		-- Sub 0 is miscellaneous: no armor type.
 		if ok and not order and TYPED[s] and class == ARMOR and sub ~= 0 and armorType and sub ~= armorType then ok = false end
+		if ok and kinds[slot] and KindOf(s, class, sub) ~= kinds[slot] then ok = false end
 		if ok and needle ~= "" then
 			local name = Name(a.id)
 			ok = name and name:lower():find(needle, 1, true) ~= nil
@@ -157,16 +291,20 @@ local function Find()
 				local key = s .. visual
 				local e = byLook[key]
 				if e then
+					table.insert(e.offers, a)
 					if order then e.order = math.min(e.order, order[a.id]) end
 					if a.price < e.price or (a.price == e.price and a.id < e.id) then e.id, e.source, e.price = a.id, source, a.price end
 				elseif order or not (set.missing and Owned(visual, source)) then
-					byLook[key] = { key = key, id = a.id, slot = s, visual = visual, source = source, price = a.price, order = order and order[a.id] }
+					byLook[key] = { key = key, id = a.id, slot = s, visual = visual, source = source, price = a.price, offers = { a }, order = order and order[a.id] }
 				end
 			end
 		end
 	end
 	local found = {}
-	for _, e in pairs(byLook) do table.insert(found, e) end
+	for _, e in pairs(byLook) do
+		table.sort(e.offers, CheaperFirst)
+		table.insert(found, e)
+	end
 	table.sort(found, function(a, b)
 		if a.order ~= b.order then return a.order < b.order end
 		if a.price ~= b.price then return a.price < b.price end
@@ -302,29 +440,140 @@ local function PaintCard(card)
 	if level and level > 1 then
 		text = text .. (level > UnitLevel("player") and "  |cffff4040" or "  |cff999999") .. "nivå " .. level .. "|r"
 	end
+	if Bought(e) then
+		text = text .. "  |cff40ff40köpt|r"
+	elseif InBasket(e) then
+		text = text .. "  |cffffd100i korgen|r"
+	end
 	card.price:SetText(text)
 	local on = outfit[e.slot] and outfit[e.slot].key == e.key
 	if on then card.bg:SetColorTexture(1, 0.82, 0, 0.6) else card.bg:SetColorTexture(1, 1, 1, 0.07) end
 end
 
-local function PaintOutfit()
-	local n, total = 0, 0
+-- The outfit in slot order.
+local function Worn()
+	local out = {}
 	for _, s in ipairs(SLOTS) do
-		local e = outfit[s[1]]
-		if e then
-			n, total = n + 1, total + e.price
-			local line = lines[n]
-			line.entry = e
-			line.name:SetText(Colored(e.id))
-			line.price:SetText(ns.Money(e.price))
-			line:Show()
+		if outfit[s[1]] then table.insert(out, outfit[s[1]]) end
+	end
+	return out
+end
+
+local function SideList()
+	if view == "basket" then return basket end
+	if view == "wishes" then return Settings().wishes or {} end
+	return Worn()
+end
+
+-- What is left to pay; bought pieces and those not for sale cost nothing.
+local function Total(entries)
+	local total = 0
+	for _, e in ipairs(entries) do
+		if not Bought(e) then total = total + (e.price or 0) end
+	end
+	return total
+end
+
+-- The purchase going on, or how the last one went.
+local function PaintBuy()
+	if not frame then return end
+	local buy = ns.Buy
+	local on = buy.state ~= nil
+	frame.buy:SetShown(on)
+	frame.skip:SetShown(on)
+	frame.stop:SetShown(on)
+	if not on then
+		local text = buy.message
+		if not text or text == "" then
+			local entries = view == "basket" and basket or Worn()
+			if view == "wishes" then
+				text = "Klicka på en önskelista för att ta på den."
+			elseif #entries > 0 then
+				text = "Totalt: " .. ns.Money(Total(entries))
+			else
+				text = view == "basket" and "Alt-klicka på plagg för att lägga dem här." or "Klicka på plaggen du vill ha på dig."
+			end
 		end
+		frame.status:SetText(text)
+		return
 	end
-	for i = n + 1, #lines do
-		lines[i].entry = nil
-		lines[i]:Hide()
+	local left = buy.Left() > 1 and string.format(" (%d kvar)", buy.Left()) or ""
+	frame.status:SetText(Colored(buy.entry.id) .. left)
+	local text
+	if buy.state == "search" then
+		text = "Kollar priset ..."
+	elseif buy.state == "bid" then
+		text = "Köper ..."
+	elseif buy.state == "approve" then
+		text = (buy.pricier and "|cffff6060Dyrare nu:|r " or "Godkänn ") .. ns.Money(buy.price) .. "?"
+	else
+		text = "Köp för " .. ns.Money(buy.price)
 	end
-	frame.total:SetText(n > 0 and string.format("%d delar: %s", n, ns.Money(total)) or "Klicka på plaggen du vill ha på dig.")
+	frame.buy:SetText(text)
+	frame.buy:SetEnabled(buy.Clickable() and true or false)
+	frame.skip:SetEnabled(buy.state ~= "bid")
+	frame.stop:SetEnabled(buy.state ~= "bid")
+end
+
+local function PaintWish(line, wish)
+	local have, sale, cost = WishStatus(wish)
+	local text
+	if have == #wish.pieces then
+		text = "|cff40ff40klar|r"
+	else
+		text = string.format("har %d/%d", have, #wish.pieces)
+		if sale > 0 then text = text .. string.format(", |cffffd100%d till salu|r %s", sale, ns.Money(cost)) end
+	end
+	line.name:SetWidth(line:GetWidth() - 235)
+	line.name:SetText(wish.name)
+	line.price:SetText(text)
+	line.buy:Hide()
+	line.basket:Show()
+	line.basket.text:SetText("x")
+end
+
+local function PaintPiece(line, e)
+	local done = Bought(e)
+	local text
+	if done then
+		text = "|cff40ff40köpt|r"
+	elseif e.price then
+		text = ns.Money(e.price)
+	else
+		text = "|cff999999inte till salu|r"
+	end
+	line.name:SetWidth(line:GetWidth() - 145)
+	line.name:SetText(Colored(e.id))
+	line.price:SetText(text)
+	line.buy:SetShown(e.price ~= nil and not done)
+	line.basket:SetShown(view == "basket" or (e.price ~= nil and not done and not InBasket(e)))
+	line.basket.text:SetText(view == "basket" and "x" or "+")
+end
+
+local ACT = { outfit = "Lägg i korgen", basket = "Köp korgen", wishes = "Spara outfit" }
+
+local function PaintSide()
+	local shown = SideList()
+	sideOffset = math.max(0, math.min(sideOffset, #shown - #lines))
+	for i, line in ipairs(lines) do
+		local e = shown[i + sideOffset]
+		line.entry = e
+		line:SetShown(e ~= nil)
+		if e and view == "wishes" then PaintWish(line, e) elseif e then PaintPiece(line, e) end
+	end
+	frame.sideScroll:Update(sideOffset, #lines, #shown)
+	local worn = Worn()
+	frame.tabs.outfit.text:SetText(string.format("Outfit (%d)", #worn))
+	frame.tabs.basket.text:SetText(string.format("Korg (%d)", #basket))
+	frame.tabs.wishes.text:SetText(string.format("Önskelistor (%d)", #(Settings().wishes or {})))
+	for _, tab in pairs(frame.tabs) do tab:Paint() end
+	frame.act:SetText(ACT[view])
+	frame.act:SetEnabled(view == "basket" and #basket > 0 or view ~= "basket" and #worn > 0)
+	frame.save:SetShown(view == "outfit")
+	frame.save:SetEnabled(#worn > 0)
+	frame.clear:SetShown(view ~= "wishes")
+	frame.clear:SetText(view == "basket" and "Töm korgen" or "Ta av allt")
+	PaintBuy()
 end
 
 local function PaintFooter()
@@ -335,7 +584,7 @@ local function PaintFooter()
 	else
 		table.insert(parts, "Öppna auktionshuset och tryck Skanna AH.")
 	end
-	table.insert(parts, "Högerklicka på ett plagg för att se vad som matchar.")
+	table.insert(parts, "Högerklick: vad som matchar. Alt-klick: lägg i korgen.")
 	frame.count:SetText(table.concat(parts, " "))
 	if ns.Scanning() then frame.scan:SetText("Skannar ...") else frame.scan:SetText("Skanna AH") end
 	frame.scan:SetEnabled(ns.AHOpen() and not ns.Scanning())
@@ -358,11 +607,16 @@ local function Draw()
 			if card:IsMouseOver() then hovered = e end
 		end
 	end
-	for _, c in ipairs(chips) do c:Paint() end
+	-- The second row belongs to the slot: armor types, weapon kinds or none.
+	local group = KINDS[slot] and slot or (slot == "all" or TYPED[slot]) and "armor" or nil
+	for _, c in ipairs(chips) do
+		if c.group then c:SetShown(c.group == group) end
+		c:Paint()
+	end
 	frame.page:SetText(string.format("Sida %d av %d", page, pages))
 	frame.prev:SetEnabled(page > 1)
 	frame.next:SetEnabled(page < pages)
-	PaintOutfit()
+	PaintSide()
 	PaintFooter()
 	DressFigure()
 end
@@ -371,12 +625,18 @@ function ns.RefreshMog(keepPage)
 	if not frame or not frame:IsShown() then return end
 	if not keepPage then page = 1 end
 	list = Find()
+	-- A purchase going on keeps what it was started with.
+	if not ns.Buy.state then
+		forSale = nil
+		for _, e in pairs(outfit) do Reprice(e) end
+		for _, e in ipairs(basket) do Reprice(e) end
+	end
 	Draw()
 end
 
 local function Repaint()
 	for _, card in ipairs(cards) do PaintCard(card) end
-	PaintOutfit()
+	PaintSide()
 end
 
 -- Turning page.
@@ -404,7 +664,8 @@ local function Button(label, width, onClick)
 	return b
 end
 
-local function Chip(label, width, isOn, onClick)
+-- after: what to do when clicked, besides onClick; searching again if not given.
+local function Chip(label, width, isOn, onClick, after)
 	local b = CreateFrame("Button", nil, frame)
 	b:SetSize(width, 20)
 	local bg = b:CreateTexture(nil, "BACKGROUND")
@@ -415,6 +676,7 @@ local function Chip(label, width, isOn, onClick)
 	local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	text:SetPoint("CENTER")
 	text:SetText(label)
+	b.text = text
 	b.Paint = function()
 		if isOn() then
 			bg:SetColorTexture(1, 0.82, 0, 0.35)
@@ -424,7 +686,10 @@ local function Chip(label, width, isOn, onClick)
 			text:SetTextColor(0.75, 0.75, 0.75)
 		end
 	end
-	b:SetScript("OnClick", function() onClick() ns.RefreshMog() end)
+	b:SetScript("OnClick", function()
+		onClick()
+		if after then after() else ns.RefreshMog() end
+	end)
 	table.insert(chips, b)
 	return b
 end
@@ -459,6 +724,11 @@ local function CardClick(card, mouse)
 		return
 	end
 	if IsShiftKeyDown() then LinkInChat(e) return end
+	if IsAltKeyDown() then
+		if InBasket(e) then RemoveFromBasket(e) else AddToBasket(e) end
+		Repaint()
+		return
+	end
 	Remember(e.id)
 	if outfit[e.slot] and outfit[e.slot].key == e.key then
 		outfit[e.slot] = nil
@@ -497,20 +767,93 @@ local function BuildCard(i, x, y)
 	cards[i] = card
 end
 
+-- A small word to click at the right end of a line.
+local function LineButton(line, label, width, x, onClick)
+	local b = CreateFrame("Button", nil, line)
+	b:SetSize(width, LINE_H - 2)
+	b:SetPoint("RIGHT", x, 0)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(1, 0.82, 0, 0.2)
+	local hover = b:CreateTexture(nil, "HIGHLIGHT")
+	hover:SetAllPoints()
+	hover:SetColorTexture(1, 0.82, 0, 0.35)
+	b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	b.text:SetPoint("CENTER")
+	b.text:SetText(label)
+	b:SetScript("OnClick", function() if line.entry then onClick(line.entry) end end)
+	return b
+end
+
+-- Asks for a name and saves the outfit under it.
+StaticPopupDialogs.KONSUMENTVERKET_WISH = {
+	text = "Spara outfiten som önskelista. Vad ska den heta? (Samma namn ersätter en gammal.)",
+	button1 = OKAY,
+	button2 = CANCEL,
+	hasEditBox = true,
+	maxLetters = 30,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	OnAccept = function(self)
+		local name = strtrim((self.editBox or self.EditBox):GetText() or "")
+		if name == "" then return end
+		SaveWish(name)
+		view, sideOffset = "wishes", 0
+		Repaint()
+	end,
+	EditBoxOnEnterPressed = function(box)
+		local popup = box:GetParent()
+		StaticPopupDialogs.KONSUMENTVERKET_WISH.OnAccept(popup)
+		popup:Hide()
+	end,
+	EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+}
+StaticPopupDialogs.KONSUMENTVERKET_UNWISH = {
+	text = "Ta bort önskelistan %s?",
+	button1 = OKAY,
+	button2 = CANCEL,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+	OnAccept = function(_, wish)
+		for i, other in ipairs(Settings().wishes or {}) do
+			if other == wish then table.remove(Settings().wishes, i) break end
+		end
+		Repaint()
+	end,
+}
+
 local function BuildLine(i, x, y, width)
 	local line = CreateFrame("Button", nil, frame)
 	line:SetSize(width, LINE_H)
 	line:SetPoint("TOPLEFT", x, y - (i - 1) * LINE_H)
 	line:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	line.name = Text(line, "GameFontHighlightSmall", "LEFT", 2, 0)
-	line.name:SetWidth(width - 80)
-	line.price = Text(line, "GameFontHighlightSmall", "RIGHT", -2, 0)
+	line.name:SetWidth(width - 145)
+	line.price = Text(line, "GameFontHighlightSmall", "RIGHT", -62, 0)
+	line.buy = LineButton(line, "Köp", 34, -24, function(e) ns.Buy.Start({ e }) end)
+	line.basket = LineButton(line, "+", 18, -2, function(e)
+		if view == "wishes" then
+			StaticPopup_Show("KONSUMENTVERKET_UNWISH", e.name, nil, e)
+			return
+		end
+		if view == "basket" then RemoveFromBasket(e) else AddToBasket(e) end
+		Repaint()
+	end)
 	line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	line:SetScript("OnClick", function(self, mouse)
 		local e = self.entry
 		if not e then return end
+		if view == "wishes" then
+			WearWish(e)
+			view, sideOffset = "outfit", 0
+			Repaint()
+			DressFigure()
+			return
+		end
 		if mouse == "RightButton" then
-			outfit[e.slot] = nil
+			if view == "basket" then RemoveFromBasket(e) else outfit[e.slot] = nil end
 			Repaint()
 			DressFigure()
 		elseif IsShiftKeyDown() then
@@ -521,12 +864,18 @@ local function BuildLine(i, x, y, width)
 			ns.Print("öppna auktionshuset först.")
 		end
 	end)
+	line:EnableMouseWheel(true)
+	line:SetScript("OnMouseWheel", function(_, delta)
+		sideOffset = sideOffset - delta
+		PaintSide()
+	end)
 	line:SetScript("OnEnter", function(self)
-		if not self.entry then return end
+		if not self.entry or view == "wishes" then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetHyperlink("item:" .. self.entry.id)
 		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine("Klicka för att söka efter det i auktionshuset, högerklicka för att ta av det.", 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine("Klicka för att söka efter det i auktionshuset, högerklicka för att ta bort det.", 0.7, 0.7, 0.7, true)
+		GameTooltip:AddLine("Köp kollar priset just nu och låter dig bekräfta; + lägger det i korgen.", 0.7, 0.7, 0.7, true)
 		GameTooltip:AddLine("Du får utseendet när plagget binds till dig eller säljs till en handlare.", 0.7, 0.7, 0.7, true)
 		GameTooltip:Show()
 	end)
@@ -567,13 +916,24 @@ local function Build()
 	end
 	for i, t in ipairs(TYPES) do
 		-- Clicking the chosen type again shows all types.
-		Chip(t[2], 80, function() return armorType == t[1] end, function()
+		local c = Chip(t[2], 80, function() return armorType == t[1] end, function()
 			if armorType == t[1] then armorType = nil else armorType = t[1] end
-		end):SetPoint("TOPLEFT", left + (i - 1) * 84, -80 + dy)
+		end)
+		c:SetPoint("TOPLEFT", left + (i - 1) * 84, -80 + dy)
+		c.group = "armor"
+	end
+	for s, group in pairs(KINDS) do
+		for i, kind in ipairs(group) do
+			local c = Chip(kind[1], 79, function() return kinds[s] == kind[1] end, function()
+				if kinds[s] == kind[1] then kinds[s] = nil else kinds[s] = kind[1] end
+			end)
+			c:SetPoint("TOPLEFT", left + (i - 1) * 83, -80 + dy)
+			c.group = s
+		end
 	end
 
 	Chip("Nyss provade", 110, function() return recent end, function() recent = not recent end)
-		:SetPoint("TOPLEFT", left + 4 * 84 + 20, -80 + dy)
+		:SetPoint("TOPRIGHT", -left, -80 + dy)
 
 	-- The grid.
 	local top = -106 + dy
@@ -606,10 +966,39 @@ local function Build()
 	end)
 
 	Check("Med mina egna kläder", "clothes", DressFigure):SetPoint("TOPLEFT", fx, top - FIGURE_H - 2)
-	frame.total = Text(frame, "GameFontNormalSmall", "TOPLEFT", fx + 2, top - FIGURE_H - 26)
-	frame.total:SetWidth(fw - 4)
-	-- One line for every slot but "Alla".
-	for i = 1, #SLOTS - 1 do BuildLine(i, fx, top - FIGURE_H - 42, fw) end
+	local function Tab(label, key, x)
+		local tab = Chip(label, fw / 3 - 3, function() return view == key end, function()
+			view, sideOffset = key, 0
+			-- The last purchase's result has been read by now.
+			ns.Buy.message = nil
+		end, PaintSide)
+		tab:SetPoint("TOPLEFT", x, top - FIGURE_H - 26)
+		return tab
+	end
+	frame.tabs = {
+		outfit = Tab("Outfit", "outfit", fx),
+		basket = Tab("Korg", "basket", fx + fw / 3 + 1),
+		wishes = Tab("Önskelistor", "wishes", fx + 2 * fw / 3 + 2),
+	}
+	for i = 1, LINES do BuildLine(i, fx, top - FIGURE_H - 48, fw - 8) end
+	frame.sideScroll = Statskontoret.ScrollMark(frame)
+	frame.sideScroll:SetPoint("TOPLEFT", fx + fw - 5, top - FIGURE_H - 48)
+	frame.sideScroll:SetHeight(LINES * LINE_H)
+
+	-- The purchase: what, and the button that buys it. It never moves.
+	local by = top - FIGURE_H - 50 - LINES * LINE_H
+	frame.status = Text(frame, "GameFontHighlightSmall", "TOPLEFT", fx + 2, by)
+	frame.status:SetWidth(fw - 4)
+	frame.buy = Button("Köp", fw - 150, ns.Buy.Click)
+	frame.buy:SetPoint("TOPLEFT", fx, by - 14)
+	frame.skip = Button("Hoppa över", 85, ns.Buy.Skip)
+	frame.skip:SetPoint("LEFT", frame.buy, "RIGHT", 4, 0)
+	frame.stop = Button("Avbryt", 57, function() ns.Buy.Stop("Avbrutet.") end)
+	frame.stop:SetPoint("LEFT", frame.skip, "RIGHT", 4, 0)
+	-- Nothing waits for a click in a closed window.
+	frame:HookScript("OnHide", function()
+		if ns.Buy.state and ns.Buy.state ~= "bid" then ns.Buy.Stop() end
+	end)
 
 	-- The bottom row.
 	frame.count = Text(frame, "GameFontDisableSmall", "TOPLEFT", left + 2, top - ROWS * CARD_H - 2)
@@ -627,11 +1016,32 @@ local function Build()
 	frame.page:SetJustifyH("CENTER")
 	frame.next = Button(">", 30, function() Turn(1) end)
 	frame.next:SetPoint("LEFT", frame.page, "RIGHT", 8, 0)
-	Button("Ta av allt", 110, function()
-		wipe(outfit)
+	frame.act = Button("Lägg i korgen", 120, function()
+		if view == "basket" then
+			local todo = {}
+			for _, e in ipairs(basket) do
+				if e.price and not Bought(e) then table.insert(todo, e) end
+			end
+			if #todo == 0 then ns.Print("inget i korgen är till salu just nu.") end
+			ns.Buy.Start(todo)
+			return
+		elseif view == "wishes" then
+			StaticPopup_Show("KONSUMENTVERKET_WISH")
+			return
+		end
+		for _, e in ipairs(Worn()) do AddToBasket(e) end
+		view, sideOffset = "basket", 0
+		Repaint()
+	end)
+	frame.act:SetPoint("BOTTOMLEFT", fx, bottom)
+	frame.save = Button("Spara ...", 110, function() StaticPopup_Show("KONSUMENTVERKET_WISH") end)
+	frame.save:SetPoint("LEFT", frame.act, "RIGHT", 6, 0)
+	frame.clear = Button("Ta av allt", 110, function()
+		wipe(view == "basket" and basket or outfit)
 		Repaint()
 		DressFigure()
-	end):SetPoint("BOTTOMRIGHT", -left, bottom)
+	end)
+	frame.clear:SetPoint("BOTTOMRIGHT", -left, bottom)
 
 	frame:EnableMouseWheel(true)
 	frame:SetScript("OnMouseWheel", function(_, delta) Turn(-delta) end)
@@ -655,9 +1065,10 @@ function ns.ToggleTransmog()
 		end
 	end
 	frame:Show()
-	-- Scan by itself when there is nothing, or nothing fresh, to show.
+	-- Scan by itself when there is nothing, or nothing fresh, to show, or the
+	-- scan is from before 0.5 (without the item levels a purchase needs).
 	local ah = ns.DB().ah
-	if ns.AHOpen() and not ns.Scanning() and (not ah or not ah.at or time() - ah.at > 3600) then ns.ScanAH() end
+	if ns.AHOpen() and not ns.Scanning() and (not ah or not ah.at or not ah.levels or time() - ah.at > 3600) then ns.ScanAH() end
 	ns.RefreshMog(true)
 	LoadModels()
 end
@@ -690,6 +1101,25 @@ local function Soon(full)
 			Repaint()
 		end
 	end)
+end
+
+-- Called by Buy.lua.
+ns.Buy.OnChange = PaintBuy
+function ns.Buy.OnBought(e, offer)
+	local set = Settings()
+	set.bought = set.bought or {}
+	set.bought[e.visual] = time()
+	RemoveFromBasket(e)
+	-- One less for sale.
+	local items = ns.DB().ah and ns.DB().ah.items or {}
+	local k = offer.id .. ":" .. (offer.suffix or 0)
+	local a = items[k]
+	if a then
+		a.qty = (a.qty or 1) - 1
+		if a.qty <= 0 then items[k] = nil end
+		forSale = nil
+	end
+	if frame and frame:IsShown() then Repaint() end
 end
 
 -- Called by Search.lua when a scan ends or gives up.

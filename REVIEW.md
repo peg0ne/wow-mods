@@ -1,6 +1,9 @@
 # Review
 
 ## Waiting
+- [ ] Konsumentverket 0.5 weapon types — in the Transmog window click Weapon, Off Hand and Ranged: the armor types under the slots change to weapon types, and each shows only its own; a second click on one shows all again (claude)
+- [ ] Konsumentverket 0.5 wishlists — put an outfit on the figure, press Spara ..., name it; it shows under Önskelistor with how many looks you have and how many are for sale; Ta av allt, then click the list and the outfit is back on; still there after /reload (claude)
+- [ ] Konsumentverket 0.5 buying from the transmog window — restart WoW, open the auction house and Transmog (it scans again once), click one cheap piece, press Köp on its line: the button asks you to approve the live price, click it, then click Köp för ..., and the piece is in the mailbox, marked köpt and the gold is right; then Alt-click two or three cheap cards, open Korg, press Köp korgen and click twice per piece (approve, buy) (claude)
 - [ ] Konsumentverket 0.4.2 transmog browser — /reload (a restart if 0.4 was never loaded), open the auction house, press Transmog above its window: it scans, then shows looks you miss as pictures; point at one (the figure tries it on), click a few (they stay on, listed with a total), right-click one (matching pieces), click a line under the figure (the auction house searches for it); ctrl-click something in the normal auction list, then press Nyss provade (it is there, latest first); check that the zoomed-in pictures aim at the right body part (claude)
 
 ## Checked

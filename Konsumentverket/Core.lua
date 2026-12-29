@@ -18,7 +18,8 @@
 -- by default since 0.2.5).
 --
 -- 0.2 adds an equipment search by stats (/konsument sök, Search.lua), 0.4 a
--- transmog browser for the auction house (/konsument transmog, Transmog.lua).
+-- transmog browser for the auction house (/konsument transmog, Transmog.lua),
+-- 0.5 buying from it (Buy.lua).
 
 local _, ns = ...
 
