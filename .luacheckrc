@@ -11,7 +11,7 @@ exclude_files = { ".git", "tools" }
 -- Globals the addons own: SavedVariables, slash commands, library tables.
 globals = {
 	"ApiProbeBlocked", "ApiProbeDB", "ApiProbeErrors", "BolagsverketDB", "SLASH_BOLAGSVERKET1", "SLASH_BOLAGSVERKET2", "AtervinningscentralenDB",
-	"DodsannonserDB", "EniroCharDB", "KonsumentverketDB", "SLASH_KONSUMENTVERKET1", "SLASH_KONSUMENTVERKET2", "FrokenUrDB", "SLASH_FROKENUR1", "SLASH_FROKENUR2", "GildepanelDB", "HandlaggarenDB", "KolappDB", "PolisenDB",
+	"DodsannonserDB", "EniroCharDB", "KonsumentverketDB", "SLASH_KONSUMENTVERKET1", "SLASH_KONSUMENTVERKET2", "SLASH_SHEIN1", "FrokenUrDB", "SLASH_FROKENUR1", "SLASH_FROKENUR2", "GildepanelDB", "HandlaggarenDB", "KolappDB", "PolisenDB",
 	"PostnordDB", "Rattsmedicinalverket", "RattsmedicinalverketDB",
 	"SCBCharDB", "Statskontoret", "SCBDB", "SLASH_APIPROBE1",
 	"SLASH_ATERVINNING1", "SLASH_ATERVINNING2", "SLASH_DODSANNONSER1", "SLASH_DODSANNONSER2",

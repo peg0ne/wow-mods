@@ -320,6 +320,11 @@ events:SetScript("OnEvent", function(_, event, arg1)
 	end
 end)
 
+SLASH_SHEIN1 = "/shein"
+SlashCmdList.SHEIN = function()
+	if db then ns.ToggleTransmog() end
+end
+
 SLASH_KONSUMENTVERKET1 = "/konsument"
 SLASH_KONSUMENTVERKET2 = "/kv"
 SlashCmdList.KONSUMENTVERKET = function(msg)
@@ -333,11 +338,11 @@ SlashCmdList.KONSUMENTVERKET = function(msg)
 		Print("fönstret öppnas bredvid yrkesfönstret igen, där det finns plats.")
 	elseif msg == "sök" or msg == "sok" then
 		ns.ToggleSearch()
-	elseif msg == "transmog" or msg == "mog" then
+	elseif msg == "transmog" or msg == "mog" or msg == "shein" then
 		ns.ToggleTransmog()
 	elseif msg == "" then
 		ns.ToggleWindow()
 	else
-		Print("/konsument visar vad dina recept är värda hos en handlare, /konsument sök söker utrustning med den statistik du väljer, bland det dina recept gör och i auktionshuset, /konsument transmog visar utseenden du saknar i auktionshuset, /konsument auto slår på eller av att fönstret öppnas bredvid yrkesfönstret (av från början) (flytta det så öppnas det där nästa gång; /konsument plats glömmer platsen). Öppna yrkesfönstret en gång för att läsa in recepten, och handlare för att lära dig vad de tar för reagenserna.")
+		Print("/konsument visar vad dina recept är värda hos en handlare, /konsument sök söker utrustning med den statistik du väljer, bland det dina recept gör och i auktionshuset, /shein visar utseenden du saknar i auktionshuset, /konsument auto slår på eller av att fönstret öppnas bredvid yrkesfönstret (av från början) (flytta det så öppnas det där nästa gång; /konsument plats glömmer platsen). Öppna yrkesfönstret en gång för att läsa in recepten, och handlare för att lära dig vad de tar för reagenserna.")
 	end
 end

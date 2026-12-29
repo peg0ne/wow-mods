@@ -1,4 +1,5 @@
--- Konsumentverket's transmog browser (0.4, /konsument transmog, or the
+-- SHEIN (0.5.1; before that just "transmog"): Konsumentverket's transmog
+-- browser (0.4, /shein, /konsument transmog, or the
 -- button above the auction house): the armor and weapons from the latest scan
 -- of the auction house (Search.lua's) as pictures, one card per look at its
 -- lowest price, so the many "of the Boar" variants of an item are one card.
@@ -886,7 +887,7 @@ end
 
 local function Build()
 	local portrait
-	frame, portrait = Statskontoret.Window("KonsumentverketTransmog", "Konsumentverket: transmog", WIDTH, HEIGHT)
+	frame, portrait = Statskontoret.Window("KonsumentverketTransmog", "SHEIN", WIDTH, HEIGHT)
 	local dy = portrait and -12 or 0
 	local left = 20
 	-- Shrunk to fit on a small screen or with a large interface scale.
@@ -1081,7 +1082,7 @@ local function ShowButton()
 	ahButton = CreateFrame("Button", nil, AuctionHouseFrame, "UIPanelButtonTemplate")
 	ahButton:SetSize(120, 22)
 	ahButton:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", 0, 2)
-	ahButton:SetText("Transmog")
+	ahButton:SetText("SHEIN")
 	ahButton:SetScript("OnClick", ns.ToggleTransmog)
 end
 
