@@ -161,7 +161,9 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, name)
 	if event == "ADDON_LOADED" and name == "QuestLogSort" then
-		QuestLogSortDB = QuestLogSortDB or {}
+		-- Off on a new install since 1.9.4 (/qls på). Anyone who has run it
+		-- before has a saved table, perhaps empty, and keeps what they had.
+		QuestLogSortDB = QuestLogSortDB or { disabled = true }
 		ready = true
 	elseif event == "PLAYER_LOGIN" and Enabled() and not QuestLogSortDB.questieHint
 		and IsLoaded("Questie") then

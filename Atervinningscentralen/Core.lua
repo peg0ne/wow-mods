@@ -13,7 +13,8 @@
 local BATCH = 6          -- items sold per tick
 local INTERVAL = 0.2     -- seconds between ticks
 
-local defaults = { sell = true, repair = true, bags = true }
+-- Repairing is opt-in since 0.3.1; saved settings are kept.
+local defaults = { sell = true, repair = false, bags = true }
 local db
 local merchantOpen = false
 local bankOpen = false

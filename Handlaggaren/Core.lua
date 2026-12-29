@@ -19,7 +19,7 @@
 -- quest greeting functions for NPCs that use that window instead.
 
 local defaults = {
-	on = true,        -- accept and hand in
+	on = false,       -- accept and hand in (opt-in since 0.5.1; saved settings are kept)
 	pickBest = false, -- pick the most valuable reward instead of only marking it
 	share = false,    -- share newly accepted quests with the group
 	gossip = false,   -- choose an NPC's only chat option

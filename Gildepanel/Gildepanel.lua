@@ -959,12 +959,12 @@ local WINDOWS = {
 local SETTINGS = {
 	{ addon = "Atervinningscentralen", tab = "game", title = "Återvinningscentralen", db = "AtervinningscentralenDB", items = {
 		{ key = "sell", label = "Sälj grått hos handlare", default = true },
-		{ key = "repair", label = "Laga utrustningen", default = true },
+		{ key = "repair", label = "Laga utrustningen" },
 		{ key = "bags", label = "Öppna väskorna hos handlare och på banken", default = true,
 			tip = "Gör inget om du har Baganator: den öppnar väskorna själv (dess inställning Auto Open)." },
 	} },
 	{ addon = "Handlaggaren", tab = "quests", title = "Handläggaren", db = "HandlaggarenDB", items = {
-		{ key = "on", label = "Ta och lämna in uppdrag", default = true },
+		{ key = "on", label = "Ta och lämna in uppdrag" },
 		{ key = "pickBest", label = "Välj dyraste belöningen själv" },
 		{ key = "share", label = "Dela nya uppdrag med gruppen" },
 		{ key = "gossip", label = "Välj NPC:ns enda pratval" },

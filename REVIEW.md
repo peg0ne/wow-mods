@@ -1,6 +1,7 @@
 # Review
 
 ## Waiting
+- [ ] New-install defaults (Återvinningscentralen 0.3.1, Handläggaren 0.5.1, QuestLogSort 1.9.4) — /reload: your own settings are unchanged; then with WoW closed, move those three addons' .lua files out of WTF/Account/<account>/SavedVariables and log in: /gpanel addons shows repair, quests and quest sorting unchecked and gray selling checked; put the files back afterwards (claude)
 
 ## Checked
 - [x] Boverket 0.2.2: the Boverket button on the talent window can be clicked and does not cover the search box — /reload, open the talent window, click the button left of the search box; the planner opens (claude) (checked 2026-12-20)
