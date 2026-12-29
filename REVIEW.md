@@ -1,7 +1,6 @@
 # Review
 
 ## Waiting
-- [ ] Säkerhetspolisen 0.5 dots — restart WoW on the rogue, /sapo dottar, then /sapo dottar flytta to place it; Garrote, Rupture, Hemorrhage and Expose Armor count down on the target, and Slice and Dice on you, like the game's own debuff timers (also after a dodge, a target switch and in a dungeon), and the last three show their share of the fight in percent (claude)
 
 ## Checked
 - [x] Boverket 0.2.2: the Boverket button on the talent window can be clicked and does not cover the search box — /reload, open the talent window, click the button left of the search box; the planner opens (claude) (checked 2026-12-20)
@@ -14,3 +13,5 @@
 - [x] Polisen 0.6 bounties — /polisen, pick someone under Efterlysta, fill in gold and times, Utlys skottpeng; a guildmate on 0.6 sees it under Skottpengar, and when they kill that player you get a line, at the last kill a banner saying who to pay (claude) (checked 2026-12-26)
 - [x] Gildepanel 2.21.22 auto loot — /gpanel addons, tab Spelet, the auto loot box under Gildepanel; switch it and loot something, the game's own option follows (claude) (checked 2026-12-26)
 - [x] Statskontoret 0.2.2: the guild's stamp in the round corner of our windows — restart WoW, open /polisen and /gpanel addons (claude) (checked 2026-12-26)
+- [x] Säkerhetspolisen 0.5 dots — restart WoW on the rogue, /sapo dottar, then /sapo dottar flytta to place it; Garrote, Rupture, Hemorrhage and Expose Armor count down on the target, and Slice and Dice on you, like the game's own debuff timers (also after a dodge, a target switch and in a dungeon), and the last three show their share of the fight in percent (claude) (checked 2026-12-28)
+- [x] Polisen 0.7 paying a bounty — restart WoW, open a mailbox while you owe for a fulfilled bounty: a box under the mail window says who and how much, Fyll i brevet fills in name, subject and gold; press Send, and the box goes away and Skottpengar says betald (claude) (checked 2026-12-28)

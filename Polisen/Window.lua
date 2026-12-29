@@ -53,7 +53,10 @@ end
 local function BountyState(b)
 	local hits, done = ns.BountyProgress(b)
 	local count = string.format("%d av %d", #hits, b.need)
-	if done then return "|cffffd100Uppfylld|r, " .. ns.Ago(done) end
+	if done then
+		local state = ns.BountyOwed(b) and "|cffff9933Uppfylld, obetald|r, " or b.paid and "|cffffd100Uppfylld, betald|r, " or "|cffffd100Uppfylld|r, "
+		return state .. ns.Ago(done)
+	end
 	if b.withdrawn then return "|cff808080Tillbakadragen|r" end
 	if not ns.BountyOpen(b) then return "|cff808080Utgången, " .. count .. "|r" end
 	return "|cff40ff40" .. count .. "|r, utlyst " .. ns.Ago(b.time)
@@ -216,8 +219,11 @@ local function Build()
 	act.need:SetScript("OnEnterPressed", Place)
 	act.place = Button(act, "Utlys skottpeng", 130, Place)
 	act.place:SetPoint("RIGHT", 0, 0)
+	-- For your own bounty: withdraw it while open, mark it paid once fulfilled.
 	act.withdraw = Button(act, "Dra tillbaka", 130, function()
-		if selected then ns.WithdrawBounty(selected) end
+		local b = selected and ns.db.bounties[selected]
+		if not b then return end
+		if ns.BountyOpen(b) then ns.WithdrawBounty(selected) else ns.MarkBountyPaid(selected) end
 	end)
 	act.withdraw:SetPoint("RIGHT", 0, 0)
 	frame.act = act
@@ -291,9 +297,11 @@ function ns.RefreshWindow()
 	act.withdraw:SetShown(mode == "bounties")
 	if mode == "bounties" then
 		local b = selected and ns.db.bounties[selected]
-		local can = b and ns.BountyOpen(b) and ns.BountyIsMine(b)
+		local owed = b and ns.BountyOwed(b)
+		local can = owed or (b and ns.BountyOpen(b) and ns.BountyIsMine(b))
 		act:Show()
-		act.label:SetText(can and ("Vald: " .. b.name) or "Välj en egen för att dra tillbaka den.")
+		act.label:SetText(can and ("Vald: " .. b.name) or "Välj en egen för att dra tillbaka eller betala.")
+		act.withdraw:SetText(owed and "Markera betald" or "Dra tillbaka")
 		if can then act.withdraw:Enable() else act.withdraw:Disable() end
 	elseif mode == "wanted" then
 		act:Show()

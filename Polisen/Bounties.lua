@@ -21,9 +21,9 @@
 -- about things.
 --
 -- db.bounties[id] = { id, by, name, guid, class, gold, need, time, withdrawn,
--- hits = { { killer, time }, ... } } plus two fields only this computer
--- knows: mine (placed on this account) and told (how many of the kills its
--- placer has been told about).
+-- hits = { { killer, time }, ... } } plus three fields only this computer
+-- knows: mine (placed on this account), told (how many of the kills its
+-- placer has been told about) and paid (who has got their gold, see Mail.lua).
 
 local _, ns = ...
 
@@ -199,7 +199,7 @@ local function TellPlacer()
 				end
 				ns.Print(string.format("|cffffd100Din skottpeng är uppfylld!|r %s är fälld %s, senast av %s %s.%s", target,
 					Times(b.need), ns.IsMe(last.killer) and "dig" or last.killer, ns.Ago(last.time),
-					#pay > 0 and (" Skicka " .. table.concat(pay, ", ") .. " med posten.") or ""))
+					#pay > 0 and (" Skicka " .. table.concat(pay, ", ") .. " med posten: vid en brevlåda kan Polisen fylla i brevet.") or ""))
 				Banner(string.format("Din skottpeng på %s är uppfylld!", b.name))
 			else
 				ns.Print(string.format("din skottpeng på %s: fälld %d av %s, senast av %s %s.", target, #hits, Times(b.need),
@@ -414,7 +414,8 @@ end
 -- Some seconds after login, when the guild roster is known.
 function ns.StartBounties()
 	for id, b in pairs(ns.db.bounties) do
-		if Expired(b) then ns.db.bounties[id] = nil end
+		-- Kept while its placer still owes for it (see Mail.lua).
+		if Expired(b) and not ns.BountyOwed(b) then ns.db.bounties[id] = nil end
 	end
 	if not ns.InOurGuild() then return end
 	TellPlacer()

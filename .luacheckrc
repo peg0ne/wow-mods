@@ -33,6 +33,9 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
+	-- The mailbox's Send tab (Polisen).
+	"MailFrame", "MailFrameTab_OnClick", "SendMail", "SendMailNameEditBox", "SendMailSubjectEditBox", "SendMailSendMoneyButton", "SendMailMoney",
+	"MoneyInputFrame_SetCopper", "GetSendMailMoney",
 	-- Talents and the talent window (Boverket).
 	"C_ClassTalents", "C_Traits", "GetSpecialization", "C_SpecializationInfo", "GetActiveSpecGroup", "GetActiveTalentGroup", "PlayerSpellsFrame", "ClassTalentFrame",
 	-- The quest window's items (Spelinspektionen).
