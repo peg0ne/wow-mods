@@ -1,6 +1,7 @@
 # Review
 
 ## Waiting
+- [ ] Konsumentverket 0.6 Min garderob — /reload, away from any NPC type /shein garderob: after a few seconds it shows the looks you have; put an outfit together, press Till transmog and name it; then at the transmogrifier it is among the custom sets and can be put on (claude)
 
 ## Checked
 - [x] Boverket 0.2.2: the Boverket button on the talent window can be clicked and does not cover the search box — /reload, open the talent window, click the button left of the search box; the planner opens (claude) (checked 2026-12-20)

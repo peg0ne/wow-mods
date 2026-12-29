@@ -34,7 +34,7 @@ globals = {
 -- clients (see "The Forever client" in README.md).
 read_globals = {
 	-- Transmog (Konsumentverket).
-	"C_TransmogCollection", "Model_ApplyUICamera", "IsAltKeyDown",
+	"C_TransmogCollection", "ItemUtil", "Model_ApplyUICamera", "IsAltKeyDown",
 	-- The mailbox's Send tab (Polisen).
 	"MailFrame", "MailFrameTab_OnClick", "SendMail", "SendMailNameEditBox", "SendMailSubjectEditBox", "SendMailSendMoneyButton", "SendMailMoney",
 	"MoneyInputFrame_SetCopper", "GetSendMailMoney",

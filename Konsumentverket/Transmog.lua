@@ -15,6 +15,10 @@
 -- piece with a click to approve its price and one to buy.
 -- Outfits are saved by name under Önskelistor, which says how many of each
 -- one's looks you have and how many of the rest the latest scan has for sale.
+-- Min garderob (0.6) shows the looks you have instead of those for sale, so an
+-- outfit can be put together anywhere, from both. Till transmog saves it among
+-- the game's own custom sets, which the transmogrifier's window lists: only
+-- putting it on needs the NPC.
 -- "Nyss provade" shows what you clicked lately, latest first, and also what
 -- you ctrl-clicked in the auction house's own window, so a look you liked is
 -- not lost when you try the next one.
@@ -92,6 +96,9 @@ local function Settings()
 	db.mog = db.mog or { missing = true, zoom = true, clothes = true }
 	return db.mog
 end
+
+-- Whether the cards show your own looks (Min garderob) or those for sale.
+local function Mine() return Settings().mine and true or false end
 
 -- What was tried on lately: item ids, latest first.
 local KEEP = 60
@@ -175,6 +182,66 @@ local function Owned(visual, source)
 	return yes
 end
 
+-- A source of the look that you have. An auction's look can be collected from
+-- another item, and the game's custom sets are saved by source.
+local function OwnedSource(visual, source)
+	local tc = C_TransmogCollection
+	local has = tc.PlayerHasTransmogItemModifiedAppearance
+	if not has or has(source) then return source end
+	for _, other in ipairs(tc.GetAllAppearanceSources and tc.GetAllAppearanceSources(visual) or {}) do
+		if has(other) then return other end
+	end
+	return source
+end
+
+---------------------------------------------------------------------------
+-- The wardrobe: every look you have, read once per session. The game can list
+-- them too (GetCategoryAppearances), but only through the filters and the
+-- search of its own collection window, so every source is asked about instead,
+-- some per frame.
+
+local LAST_SOURCE = 400000   -- the highest seen was just under 300000
+local PER_FRAME = 5000
+local wardrobe = {}          -- source -> { id, slot, class, sub, visual, source }
+local wardrobeState          -- nil, "reading" or "done"
+
+local function AddSource(source)
+	local info = C_TransmogCollection.GetSourceInfo(source)
+	if not info or not info.itemID or info.isHideVisual then return end
+	local s, class, sub = SlotOf(info.itemID)
+	if not s then return end
+	wardrobe[source] = { id = info.itemID, slot = s, class = class, sub = sub, visual = info.visualID, source = source }
+	owned[info.visualID] = true
+end
+
+local function ReadWardrobe(onDone)
+	local has = C_TransmogCollection.PlayerHasTransmogItemModifiedAppearance
+	if wardrobeState or not has then return end
+	wardrobeState = "reading"
+	local source = 0
+	local function Step()
+		for _ = 1, PER_FRAME do
+			source = source + 1
+			if has(source) then AddSource(source) end
+		end
+		if source < LAST_SOURCE then C_Timer.After(0, Step) return end
+		wardrobeState = "done"
+		onDone()
+	end
+	Step()
+end
+
+-- Whether your class can use the look; yes while the game has not loaded the
+-- item. unsure is set then, and the list is made again when it has.
+local usable, unsure = {}, false
+local function Usable(source)
+	if usable[source] ~= nil then return usable[source] end
+	local loaded, can = C_TransmogCollection.PlayerCanCollectSource(source)
+	if not loaded then unsure = true return true end
+	usable[source] = can and true or false
+	return usable[source]
+end
+
 -- The part of a name that matching pieces share: "Black Mageweave" of
 -- "Black Mageweave Vest", "the Fang" of "Gloves of the Fang".
 local function Family(name)
@@ -223,7 +290,8 @@ local function Reprice(e)
 	local offers = ForSale(e.slot, e.visual)
 	e.offers = offers or {}
 	e.price = offers and offers[1].price or nil
-	if offers then e.id = offers[1].id end
+	-- What you have keeps showing the piece you have.
+	if offers and not Owned(e.visual, e.source) then e.id = offers[1].id end
 end
 
 ---------------------------------------------------------------------------
@@ -268,7 +336,102 @@ local function WearWish(wish)
 	end
 end
 
+-- Saves the outfit among the game's own custom sets, under the name.
+-- Returns whether it worked.
+local INV_SLOT = { head = 1, shoulder = 3, shirt = 4, chest = 5, waist = 6, legs = 7, feet = 8, wrist = 9, hands = 10,
+	back = 15, weapon = 16, offhand = 17, ranged = 18, tabard = 19 }
+local function SaveInGame(name)
+	local tc = C_TransmogCollection
+	if not tc.NewCustomSet or not ItemUtil or not ItemUtil.CreateItemTransmogInfo then
+		ns.Print("spelet kan inte spara outfits här.")
+		return
+	end
+	if tc.IsValidCustomSetName and not tc.IsValidCustomSetName(name) then
+		ns.Print("spelet godkänner inte namnet " .. name .. ".")
+		return
+	end
+	local infos, icon, missing = {}, nil, 0
+	for i = 1, 19 do infos[i] = ItemUtil.CreateItemTransmogInfo(0, 0, 0) end
+	-- "Not one of a pair", as the game has it for the main hand.
+	infos[16].secondaryAppearanceID = -1
+	for _, s in ipairs(SLOTS) do
+		local e = outfit[s[1]]
+		if e then
+			local source = OwnedSource(e.visual, e.source)
+			infos[INV_SLOT[e.slot]].appearanceID = source
+			icon = icon or select(5, Instant(e.id))
+			if not Owned(e.visual, e.source) then missing = missing + 1 end
+		end
+	end
+	if not icon then return end
+	local old
+	local sets = tc.GetCustomSets() or {}
+	for _, id in ipairs(sets) do
+		if tc.GetCustomSetInfo(id) == name then old = id break end
+	end
+	if not old and #sets >= tc.GetNumMaxCustomSets() then
+		ns.Print(string.format("spelet har bara plats för %d outfits; ta bort någon i spelets eget fönster först.", #sets))
+		return
+	end
+	local ok, result
+	if old then
+		ok, result = pcall(tc.ModifyCustomSet, old, infos)
+	else
+		ok, result = pcall(tc.NewCustomSet, name, icon, infos)
+	end
+	if not ok or not (old or result) then
+		ns.Print("spelet sparade inte outfiten" .. (not ok and ": " .. tostring(result) or "."))
+		return
+	end
+	ns.Print(name .. " är sparad i spelet. Välj den bland dina egna set hos transmogrifieraren."
+		.. (missing > 0 and string.format(" Du saknar %d av delarna än.", missing) or ""))
+	return true
+end
+
+local SLOT_ORDER = {}
+for i, s in ipairs(SLOTS) do SLOT_ORDER[s[1]] = i end
+
+-- The looks you have, by slot.
+local function FindMine()
+	local byLook, needle, order = {}, search:lower(), nil
+	unsure = false
+	if recent then
+		order = {}
+		for i, id in ipairs(Settings().tried or {}) do order[id] = i end
+	end
+	for source, w in pairs(wardrobe) do
+		local s = w.slot
+		local ok = (slot == "all" or s == slot) and (not order or order[w.id] ~= nil)
+		if ok and not order and TYPED[s] and w.class == ARMOR and w.sub ~= 0 and armorType and w.sub ~= armorType then ok = false end
+		if ok and kinds[slot] and KindOf(s, w.class, w.sub) ~= kinds[slot] then ok = false end
+		if ok and needle ~= "" then
+			local name = Name(w.id)
+			ok = name and name:lower():find(needle, 1, true) ~= nil
+		end
+		if ok and Usable(source) then
+			local key = s .. w.visual
+			local e = byLook[key]
+			if not e then
+				byLook[key] = { key = key, id = w.id, slot = s, visual = w.visual, source = source, offers = {}, order = order and order[w.id] }
+			else
+				if order then e.order = math.min(e.order, order[w.id]) end
+				if w.id < e.id then e.id, e.source = w.id, source end
+			end
+		end
+	end
+	local found = {}
+	for _, e in pairs(byLook) do table.insert(found, e) end
+	table.sort(found, function(a, b)
+		if a.order ~= b.order then return a.order < b.order end
+		if a.slot ~= b.slot then return SLOT_ORDER[a.slot] < SLOT_ORDER[b.slot] end
+		if a.id ~= b.id then return a.id < b.id end
+		return a.key < b.key
+	end)
+	return found
+end
+
 local function Find()
+	if Mine() then return FindMine() end
 	local db, set = ns.DB(), Settings()
 	local byLook, needle = {}, search:lower()
 	local order
@@ -331,14 +494,21 @@ local function SlotCamera(s)
 	local get = C_TransmogCollection.GetAppearanceCameraID
 	if not get or not Model_ApplyUICamera then return end
 	local count, best = {}, nil
+	local function Count(visual)
+		local ok, camera = pcall(get, visual)
+		if ok and camera and camera ~= 0 then
+			count[camera] = (count[camera] or 0) + 1
+			if not best or count[camera] > count[best] then best = camera end
+		end
+	end
 	for _, a in pairs(ns.DB().ah and ns.DB().ah.items or {}) do
 		local visual = SlotOf(a.id) == s and Look(a.id)
-		if visual then
-			local ok, camera = pcall(get, visual)
-			if ok and camera and camera ~= 0 then
-				count[camera] = (count[camera] or 0) + 1
-				if not best or count[camera] > count[best] then best = camera end
-			end
+		if visual then Count(visual) end
+	end
+	-- Without a scan, by what you have.
+	if not best then
+		for _, w in pairs(wardrobe) do
+			if w.slot == s then Count(w.visual) end
 		end
 	end
 	cameras[s] = best
@@ -437,11 +607,11 @@ local function PaintCard(card)
 	if not e then return end
 	card.name:SetText(Colored(e.id))
 	local level = select(5, ItemInfo(e.id))
-	local text = ns.Money(e.price)
+	local text = e.price and not Mine() and ns.Money(e.price) or ""
 	if level and level > 1 then
-		text = text .. (level > UnitLevel("player") and "  |cffff4040" or "  |cff999999") .. "nivå " .. level .. "|r"
+		text = text .. (text ~= "" and "  " or "") .. (level > UnitLevel("player") and "|cffff4040" or "|cff999999") .. "nivå " .. level .. "|r"
 	end
-	if Bought(e) then
+	if Bought(e) and not Mine() then
 		text = text .. "  |cff40ff40köpt|r"
 	elseif InBasket(e) then
 		text = text .. "  |cffffd100i korgen|r"
@@ -466,11 +636,17 @@ local function SideList()
 	return Worn()
 end
 
--- What is left to pay; bought pieces and those not for sale cost nothing.
+-- A piece of the outfit that needs no buying. In the basket you may still
+-- want one you have the look of.
+local function Have(e)
+	return view ~= "basket" and Owned(e.visual, e.source)
+end
+
+-- What is left to pay; pieces you have and those not for sale cost nothing.
 local function Total(entries)
 	local total = 0
 	for _, e in ipairs(entries) do
-		if not Bought(e) then total = total + (e.price or 0) end
+		if not Bought(e) and not Have(e) then total = total + (e.price or 0) end
 	end
 	return total
 end
@@ -489,6 +665,12 @@ local function PaintBuy()
 			local entries = view == "basket" and basket or Worn()
 			if view == "wishes" then
 				text = "Klicka på en önskelista för att ta på den."
+			elseif #entries > 0 and Total(entries) == 0 and view == "outfit" then
+				local missing = 0
+				for _, e in ipairs(entries) do
+					if not Bought(e) and not Have(e) then missing = missing + 1 end
+				end
+				text = missing == 0 and "Du har alla delar." or string.format("Du saknar %d delar; ingen är till salu nu.", missing)
 			elseif #entries > 0 then
 				text = "Totalt: " .. ns.Money(Total(entries))
 			else
@@ -534,9 +716,12 @@ local function PaintWish(line, wish)
 end
 
 local function PaintPiece(line, e)
-	local done = Bought(e)
+	local have = Have(e)
+	local done = have or Bought(e)
 	local text
-	if done then
+	if have then
+		text = "|cff40ff40har|r"
+	elseif done then
 		text = "|cff40ff40köpt|r"
 	elseif e.price then
 		text = ns.Money(e.price)
@@ -568,7 +753,7 @@ local function PaintSide()
 	frame.tabs.basket.text:SetText(string.format("Korg (%d)", #basket))
 	frame.tabs.wishes.text:SetText(string.format("Önskelistor (%d)", #(Settings().wishes or {})))
 	for _, tab in pairs(frame.tabs) do tab:Paint() end
-	frame.act:SetText(ACT[view])
+	frame.act:SetText(view == "outfit" and Mine() and "Till transmog" or ACT[view])
 	frame.act:SetEnabled(view == "basket" and #basket > 0 or view ~= "basket" and #worn > 0)
 	frame.save:SetShown(view == "outfit")
 	frame.save:SetEnabled(#worn > 0)
@@ -579,6 +764,16 @@ end
 
 local function PaintFooter()
 	local db = ns.DB()
+	local mine = Mine()
+	frame.missing:SetShown(not mine)
+	frame.missing.label:SetShown(not mine)
+	if ns.Scanning() then frame.scan:SetText("Skannar ...") else frame.scan:SetText("Skanna AH") end
+	frame.scan:SetEnabled(ns.AHOpen() and not ns.Scanning())
+	if mine then
+		frame.count:SetText(wardrobeState == "reading" and "Läser in din garderob ..."
+			or string.format("%d utseenden du har. Högerklick: vad som matchar. Till transmog: spara outfiten i spelet.", #list))
+		return
+	end
 	local parts = { string.format("%d utseenden.", #list) }
 	if db.ah and db.ah.at then
 		table.insert(parts, "AH skannat " .. date("%d/%m %H:%M", db.ah.at) .. ".")
@@ -587,8 +782,6 @@ local function PaintFooter()
 	end
 	table.insert(parts, "Högerklick: vad som matchar. Alt-klick: lägg i korgen.")
 	frame.count:SetText(table.concat(parts, " "))
-	if ns.Scanning() then frame.scan:SetText("Skannar ...") else frame.scan:SetText("Skanna AH") end
-	frame.scan:SetEnabled(ns.AHOpen() and not ns.Scanning())
 end
 
 -- Puts the page's looks on the cards. A card that already shows the look
@@ -625,6 +818,13 @@ end
 function ns.RefreshMog(keepPage)
 	if not frame or not frame:IsShown() then return end
 	if not keepPage then page = 1 end
+	if Mine() then
+		-- The pictures' zoom may have been waiting for it too.
+		ReadWardrobe(function()
+			for _, card in ipairs(cards) do card.entry = nil end
+			ns.RefreshMog()
+		end)
+	end
 	list = Find()
 	-- A purchase going on keeps what it was started with.
 	if not ns.Buy.state then
@@ -703,7 +903,8 @@ local function Check(label, key, onChange)
 		Settings()[key] = self:GetChecked() and true or false
 		onChange()
 	end)
-	Text(frame, "GameFontHighlightSmall", "LEFT", c, "RIGHT", 2, 0):SetText(label)
+	c.label = Text(frame, "GameFontHighlightSmall", "LEFT", c, "RIGHT", 2, 0)
+	c.label:SetText(label)
 	return c
 end
 
@@ -800,6 +1001,7 @@ StaticPopupDialogs.KONSUMENTVERKET_WISH = {
 		local name = strtrim((self.editBox or self.EditBox):GetText() or "")
 		if name == "" then return end
 		SaveWish(name)
+		if self.which == "KONSUMENTVERKET_MOG" then SaveInGame(name) end
 		view, sideOffset = "wishes", 0
 		Repaint()
 	end,
@@ -810,6 +1012,10 @@ StaticPopupDialogs.KONSUMENTVERKET_WISH = {
 	end,
 	EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
 }
+-- The same, and saves it for the transmogrifier too.
+StaticPopupDialogs.KONSUMENTVERKET_MOG = {}
+for k, v in pairs(StaticPopupDialogs.KONSUMENTVERKET_WISH) do StaticPopupDialogs.KONSUMENTVERKET_MOG[k] = v end
+StaticPopupDialogs.KONSUMENTVERKET_MOG.text = "Spara outfiten i spelet, att välja hos transmogrifieraren. Vad ska den heta? (Samma namn ersätter en gammal.)"
 StaticPopupDialogs.KONSUMENTVERKET_UNWISH = {
 	text = "Ta bort önskelistan %s?",
 	button1 = OKAY,
@@ -907,8 +1113,12 @@ local function Build()
 		local mine = typed
 		C_Timer.After(0.3, function() if mine == typed then ns.RefreshMog() end end)
 	end)
-	Check("Bara utseenden jag saknar", "missing", function() ns.RefreshMog() end):SetPoint("LEFT", frame.search, "RIGHT", 16, 0)
+	frame.missing = Check("Bara utseenden jag saknar", "missing", function() ns.RefreshMog() end)
+	frame.missing:SetPoint("LEFT", frame.search, "RIGHT", 16, 0)
 	Check("Zooma in på plagget", "zoom", LoadModels):SetPoint("LEFT", frame.search, "RIGHT", 206, 0)
+	Chip("Min garderob", 110, Mine, function() Settings().mine = true end):SetPoint("TOPRIGHT", -left, -32)
+	Chip("Till salu", 110, function() return not Mine() end, function() Settings().mine = false end)
+		:SetPoint("TOPRIGHT", -left - 114, -32)
 
 	local w = (WIDTH - 2 * left - 4 * (#SLOTS - 1)) / #SLOTS
 	for i, s in ipairs(SLOTS) do
@@ -1030,7 +1240,10 @@ local function Build()
 			StaticPopup_Show("KONSUMENTVERKET_WISH")
 			return
 		end
-		for _, e in ipairs(Worn()) do AddToBasket(e) end
+		if Mine() then StaticPopup_Show("KONSUMENTVERKET_MOG") return end
+		for _, e in ipairs(Worn()) do
+			if not Have(e) then AddToBasket(e) end
+		end
 		view, sideOffset = "basket", 0
 		Repaint()
 	end)
@@ -1049,12 +1262,14 @@ local function Build()
 	frame:Hide()
 end
 
-function ns.ToggleTransmog()
-	if frame and frame:IsShown() then frame:Hide() return end
+-- mine: open it on Min garderob.
+function ns.ToggleTransmog(mine)
+	if frame and frame:IsShown() and not (mine and not Mine()) then frame:Hide() return end
 	if not C_TransmogCollection or not C_TransmogCollection.GetItemInfo then
 		ns.Print("spelet har ingen transmog här.")
 		return
 	end
+	if mine then Settings().mine = true end
 	if not frame then
 		armorType = OwnType()
 		Build()
@@ -1083,7 +1298,11 @@ local function ShowButton()
 	ahButton:SetSize(120, 22)
 	ahButton:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "TOPRIGHT", 0, 2)
 	ahButton:SetText("SHEIN")
-	ahButton:SetScript("OnClick", ns.ToggleTransmog)
+	ahButton:SetScript("OnClick", function()
+		-- At the auction house it is what is for sale you want.
+		if not (frame and frame:IsShown()) then Settings().mine = false end
+		ns.ToggleTransmog()
+	end)
 end
 
 -- One refresh for the many events that come in a burst.
@@ -1141,7 +1360,8 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "GET_ITEM_INFO_RECEIVED",
-	"TRANSMOG_COLLECTION_SOURCE_ADDED", "TRANSMOG_COLLECTION_UPDATED" }) do
+	"TRANSMOG_COLLECTION_SOURCE_ADDED", "TRANSMOG_COLLECTION_SOURCE_REMOVED", "TRANSMOG_COLLECTION_UPDATED",
+	"TRANSMOG_COLLECTION_ITEM_UPDATE", "TRANSMOG_SOURCE_COLLECTABILITY_UPDATE" }) do
 	pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, id)
@@ -1152,7 +1372,16 @@ events:SetScript("OnEvent", function(_, event, id)
 	elseif event == "GET_ITEM_INFO_RECEIVED" then
 		-- A name matters to the list itself only while searching by name.
 		if asked[id] then Soon(search ~= "") end
+	elseif event == "TRANSMOG_COLLECTION_ITEM_UPDATE" or event == "TRANSMOG_SOURCE_COLLECTABILITY_UPDATE" then
+		-- The game has loaded something it was asked about.
+		if unsure and Mine() then Soon(true) end
 	else
+		if id and event == "TRANSMOG_COLLECTION_SOURCE_ADDED" then
+			AddSource(id)
+		elseif id and event == "TRANSMOG_COLLECTION_SOURCE_REMOVED" and wardrobe[id] then
+			owned[wardrobe[id].visual] = nil
+			wardrobe[id] = nil
+		end
 		Soon(true)
 	end
 end)
