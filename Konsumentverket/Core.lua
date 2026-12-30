@@ -17,13 +17,12 @@
 -- opens beside the profession window if /konsument auto turns that on (off
 -- by default since 0.2.5).
 --
--- 0.2 adds an equipment search by stats (/konsument sök, Search.lua), 0.4 a
--- transmog browser for the auction house (/konsument transmog, Transmog.lua),
--- 0.5 buying from it (Buy.lua).
+-- 0.4 adds a transmog browser for the auction house (/konsument transmog, Transmog.lua),
+-- 0.5 buying from it (Buy.lua). 0.7 drops 0.2's equipment search by stats.
 
 local _, ns = ...
 
-local defaults = { auto = false, skillOnly = true, canUse = true }
+local defaults = { auto = false, skillOnly = true }
 local db
 
 local function Print(text)
@@ -336,13 +335,11 @@ SlashCmdList.KONSUMENTVERKET = function(msg)
 	elseif msg == "plats" then
 		db.dockPos = nil
 		Print("fönstret öppnas bredvid yrkesfönstret igen, där det finns plats.")
-	elseif msg == "sök" or msg == "sok" then
-		ns.ToggleSearch()
 	elseif msg == "transmog" or msg == "mog" or msg == "shein" then
 		ns.ToggleTransmog()
 	elseif msg == "" then
 		ns.ToggleWindow()
 	else
-		Print("/konsument visar vad dina recept är värda hos en handlare, /konsument sök söker utrustning med den statistik du väljer, bland det dina recept gör och i auktionshuset, /shein visar utseenden du saknar i auktionshuset, /shein garderob dem du har (sätt ihop outfits var som helst och spara dem till transmogrifieraren), /konsument auto slår på eller av att fönstret öppnas bredvid yrkesfönstret (av från början) (flytta det så öppnas det där nästa gång; /konsument plats glömmer platsen). Öppna yrkesfönstret en gång för att läsa in recepten, och handlare för att lära dig vad de tar för reagenserna.")
+		Print("/konsument visar vad dina recept är värda hos en handlare, /shein visar utseenden du saknar i auktionshuset, /shein garderob dem du har (sätt ihop outfits var som helst och spara dem till transmogrifieraren), /konsument auto slår på eller av att fönstret öppnas bredvid yrkesfönstret (av från början) (flytta det så öppnas det där nästa gång; /konsument plats glömmer platsen). Öppna yrkesfönstret en gång för att läsa in recepten, och handlare för att lära dig vad de tar för reagenserna.")
 	end
 end

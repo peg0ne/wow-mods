@@ -1,8 +1,7 @@
 -- Gildepanel: a panel for offentlig sekt, with a minimap button that is off by default.
--- It only reads what Skatteverket (SkatteverketDB, SkatteverketCharDB) and
--- Swedbank (SwedbankCharDB) keep in their saved data, which those addons
--- update while you play. It never writes to them and sends no messages;
--- the buttons run the addons' own slash commands.
+-- It only reads what Skatteverket keeps in its saved data (SkatteverketDB,
+-- SkatteverketCharDB), which it updates while you play. It never writes
+-- there and sends no messages; the buttons run the addons' own slash commands.
 --
 -- The Addons window (/gpanel addons) opens the windows of the repo's other
 -- addons and turns their automatic settings on and off. It also sets how far
@@ -21,6 +20,10 @@
 -- 2.22 opens it with a click; before, it dropped open under the mouse and
 -- covered what was below it.
 --
+-- 2.23 drops Swedbank, which is deprecated and was never part of this pack:
+-- its part of the panel, its window button and its line in the summary. The
+-- buttons for SCB (retired) and Konsumentverket's gear search go too.
+--
 -- 2.5 celebrates a tax payment on screen and in sound (/gpanel firande).
 --
 -- 2.7 turns your minimap tracking (Find Herbs, Find Minerals) back on after
@@ -29,8 +32,7 @@
 -- 2.8 makes the Addons window wider, with its settings in two columns.
 --
 -- 2.12 drops Revisorsinspektionen (retired), adds the settings that had
--- only a command, and follows Swedbank 0.11: interest per week begun, and
--- loan offers to answer. Standings and the tax rate come from
+-- only a command. Standings and the tax rate come from
 -- SkatteverketAPI when it has them, and its pages without a command
 -- (Arbetsorder, Folkvald, Socialbidrag, Kontakta oss) get buttons.
 --
@@ -38,8 +40,7 @@
 -- set it off (a repair plus a resync that lowered what you owe).
 --
 -- 2.17 tidies the look: the Addons window's tabs are words instead of red
--- buttons, Fönster groups its buttons, and the panel's Swedbank part is
--- only as tall as its loans.
+-- buttons, and Fönster groups its buttons.
 --
 -- 2.15 shows a summary of the day at the account's first login of the day
 -- (/gpanel idag, off with /gpanel dagens).
@@ -55,7 +56,6 @@ local GUILDS = { ["offentlig sekt"] = true, ["THÖNDERSTÖRM"] = true } -- the o
 local GOOD, NEGATIVE = 8 * 3600, 12 * 3600
 -- Real time since the debt, for members still on older Skatteverkets.
 local OLD_GOOD, OLD_NEGATIVE = 48 * 3600, 7 * 86400
-local WEEK = 7 * 86400
 local WARN_BEFORE = 3600
 local W, PAD = 300, 14
 local COMPACT_H = 52
@@ -232,43 +232,6 @@ local function Favorites(members, roster)
 	return list
 end
 
--- Swedbank 0.11: interest per week begun, counted from the day after the
--- gold was sent (day 1-7 one week, day 8-14 two).
-local function WeeksAt(sentAt, t)
-	local d = date("*t", sentAt)
-	d.day, d.hour, d.min, d.sec = d.day + 1, 0, 0, 0
-	local start = time(d)
-	if t < start then return 0 end
-	return floor((t - start) / WEEK) + 1
-end
-
--- What a loan costs now, the way Swedbank's "Mina lån" counts it.
-local function DueNow(loan)
-	if loan.status ~= "approved" or not loan.sentAt then return loan.amount or 0 end
-	local unconfirmed = 0
-	for _, p in pairs(loan.outbox or {}) do unconfirmed = unconfirmed + (p.amount or 0) end
-	local weeks = WeeksAt(loan.sentAt, time()) - WeeksAt(loan.sentAt, loan.asOf or time())
-	local extra = (loan.left or 0) * (loan.rate or 0) * math.max(0, weeks)
-	return math.max(0, (loan.left or 0) + (loan.interest or 0) + floor(extra) - unconfirmed - (loan.unverified or 0))
-end
-
-local function LoanStatus(loan)
-	if loan.status == "approved" then
-		if not loan.sentAt then return "|cffffd100Godkänt, guldet på väg|r" end
-		if (loan.repayBy or 0) > 0 and time() > loan.repayBy then return "|cffff4040Försenat|r" end
-		if next(loan.outbox or {}) or (loan.unverified or 0) > 0 then return "|cffffd100Betalning kontrolleras|r" end
-		return "|cff40ff40Aktivt|r"
-	elseif loan.status == "offered" then
-		return "|cffffd100Erbjudande: svara|r"
-	elseif loan.status == "accepted" then
-		return "Accepterat, väntar på ledaren"
-	elseif loan.status == "pending" then
-		return "Väntar på godkännande"
-	elseif loan.status == "sending" then
-		return "Väntar på gildeledaren"
-	end
-end
-
 local function SetColor(tex, r, g, b, a)
 	if tex.SetColorTexture then tex:SetColorTexture(r, g, b, a or 1) else tex:SetTexture(r, g, b, a or 1) end
 end
@@ -276,7 +239,7 @@ end
 local function RunSlash(key, msg, title)
 	local fn = SlashCmdList and SlashCmdList[key]
 	if fn then fn(msg or "") return true end
-	Print((title or (key == "SWEDBANK" and "Swedbank" or "Skatteverket")) .. " är inte på.")
+	Print((title or "Skatteverket") .. " är inte på.")
 end
 
 -- The guild figures, worked out only when something has changed.
@@ -579,8 +542,8 @@ local function Build()
 	end
 	body.place = Pair(body, -292, "Din plats")
 
-	-- The guild. The message of the day wraps to its full length; Swedbank
-	-- sits below it and the panel grows to fit (see FitHeight).
+	-- The guild. The message of the day wraps to its full length
+	-- and the panel grows to fit (see FitHeight).
 	Section(body, "Gildet", -314)
 	body.online = Pair(body, -338, "Online")
 	body.counts = Text(body, "GameFontHighlightSmall", "TOPLEFT", PAD, -354)
@@ -588,23 +551,6 @@ local function Build()
 	body.motd:SetWidth(W - 2 * PAD)
 	body.motd:SetJustifyV("TOP")
 	body.motd:SetWordWrap(true)
-
-	-- Swedbank
-	local swedbank = CreateFrame("Frame", nil, body)
-	swedbank:SetSize(W, 1)
-	swedbank:SetPoint("TOPLEFT", body.motd, "BOTTOMLEFT", -PAD, -8)
-	Section(swedbank, "Swedbank", 0)
-	body.loans = {}
-	for i = 1, 3 do
-		local value, key = Pair(swedbank, -24 - (i - 1) * 16)
-		body.loans[i] = { key = key, value = value }
-	end
-	-- Placed under the loans shown (see RefreshLoans), so the panel has no
-	-- empty lines at the bottom.
-	local swed = Button(swedbank, "Öppna Swedbank", 140, function() RunSlash("SWEDBANK") end)
-	body.swed, body.swedbankH = swed, 0
-	body.loanNote = swedbank:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	body.loanNote:SetPoint("LEFT", swed, "RIGHT", 10, 0)
 
 	frame:SetScript("OnUpdate", function(self, elapsed)
 		-- Opens when you owe at the guild bank, for the pay button, and folds
@@ -633,7 +579,7 @@ local function FitHeight()
 	if expanded then
 		-- The font string has no fixed height, so it is always as tall as its text.
 		local text = math.max(frame.body.motd:GetStringHeight() or 0, 12)
-		height = -MOTD_Y + text + 8 + frame.body.swedbankH
+		height = -MOTD_Y + text + PAD
 	end
 	if math.abs(frame:GetHeight() - height) > 0.5 then frame:SetHeight(height) end
 end
@@ -714,60 +660,6 @@ local function RefreshGuild()
 	body.motd:SetText(motd ~= "" and ("|cffbfbfbfMeddelande:|r |cff40c0ff" .. motd .. "|r") or "|cff808080Inget gildemeddelande.|r")
 end
 
--- The Swedbank button under the n loan lines in use (at least one, for
--- "Inga lån igång."), and the section's height to match.
-local function PlaceSwedbankButton(n)
-	local body = frame.body
-	n = math.max(n, 1)
-	local y = -24 - n * 16 - 6
-	body.swed:ClearAllPoints()
-	body.swed:SetPoint("TOPLEFT", PAD - 2, y)
-	body.swedbankH = -y + 22 + 8
-end
-
--- An offer waiting for your answer first, as in Swedbank's own list.
-local LOAN_ORDER = { offered = 1, approved = 2, accepted = 3, pending = 4, sending = 5 }
-
-local function RefreshLoans()
-	local body, c = frame.body, SwedbankCharDB
-	for _, line in ipairs(body.loans) do
-		line.key:SetText("")
-		line.value:SetText("")
-	end
-	if not c then
-		body.loans[1].key:SetText("Swedbank är inte på.")
-		body.loanNote:SetText("")
-		PlaceSwedbankButton(1)
-		return
-	end
-	local open, closed = {}, 0
-	for _, loan in pairs(c.loans or {}) do
-		if LOAN_ORDER[loan.status] then table.insert(open, loan) else closed = closed + 1 end
-	end
-	table.sort(open, function(a, b)
-		local oa, ob = LOAN_ORDER[a.status], LOAN_ORDER[b.status]
-		if oa ~= ob then return oa < ob end
-		return (a.appliedAt or 0) > (b.appliedAt or 0)
-	end)
-	if #open == 0 then body.loans[1].key:SetText("Inga lån igång.") end
-	PlaceSwedbankButton(math.min(#open, #body.loans))
-	local total = 0
-	for i, loan in ipairs(open) do
-		local due = DueNow(loan)
-		if loan.status == "approved" then total = total + due end
-		local line = body.loans[i]
-		if line then
-			line.key:SetText(LoanStatus(loan))
-			local when = (loan.repayBy or 0) > 0 and (" · senast " .. Day(loan.repayBy)) or ""
-			line.value:SetText((loan.status == "approved" and Money(due) or Money(loan.amount)) .. when)
-		end
-	end
-	local note = {}
-	if total > 0 then table.insert(note, "Att betala: " .. Money(total)) end
-	if closed > 0 then table.insert(note, closed .. " avslutade") end
-	body.loanNote:SetText(table.concat(note, " · "))
-end
-
 local function RefreshMini(s)
 	if not mini then return end
 	s = s or TaxState()
@@ -788,7 +680,6 @@ Refresh = function()
 	RefreshTax(s)
 	if expanded then
 		RefreshGuild()
-		RefreshLoans()
 	end
 	FitHeight()
 end
@@ -957,12 +848,9 @@ local WINDOWS = {
 	{ "Skatteverket", "Folkvald", page = "folk" },
 	{ "Skatteverket", "Socialbidrag", page = "bidrag" },
 	{ "Skatteverket", "Kontakta oss", page = "contact" },
-	{ "Swedbank", "Swedbank", "SWEDBANK" },
 	{ "Eniro", "Eniro", "ENIRO" },
 	{ "Polisen", "Polisen", "POLISEN" },
-	{ "SCB", "SCB", "SCB" },
 	{ "Konsumentverket", "Konsumentverket", "KONSUMENTVERKET" },
-	{ "Konsumentverket", "Sök utrustning", "KONSUMENTVERKET", "sök" },
 	{ "Konsumentverket", "SHEIN", "KONSUMENTVERKET", "transmog" },
 	{ "PTS", "Chattkanaler", "PTS" },
 	{ "Spelinspektionen", "Darkmoon Faire", "SPELINSPEKTIONEN" },
@@ -1919,7 +1807,7 @@ end
 
 ------------------------------------------------------------------------
 -- Dagens sammanfattning (2.15): on the account's first login of the day, a
--- window with your tax, your loans, the guild's news since the last one
+-- window with your tax, the guild's news since the last one
 -- (who joined, left or levelled, obituaries, police reports). 2.16 drops
 -- the profession cooldowns (Skolverket 0.6 no longer keeps them). /gpanel idag shows it again; /gpanel dagens turns
 -- it off (db.daily = false). Each one saves a roster snapshot (name ->
@@ -1971,34 +1859,6 @@ local function DailyTax(add)
 	local owed = s.owed >= 1 and (" · skyldig " .. Money(s.owed)) or ""
 	add("|cffffd100Skatt:|r " .. LABELS[s.standing] .. owed)
 	add("   " .. s.note)
-end
-
-local function DailyLoans(add)
-	local c = SwedbankCharDB
-	if not c then return end
-	local total, active, offers, late, soonest = 0, 0, 0, 0, nil
-	for _, loan in pairs(c.loans or {}) do
-		if loan.status == "approved" then
-			active = active + 1
-			total = total + DueNow(loan)
-			local by = loan.repayBy or 0
-			if by > 0 then
-				if time() > by then late = late + 1 end
-				if not soonest or by < soonest then soonest = by end
-			end
-		elseif loan.status == "offered" then
-			offers = offers + 1
-		end
-	end
-	if active == 0 and offers == 0 then return end
-	local parts = {}
-	if active > 0 then
-		table.insert(parts, format("%d lån, att betala %s", active, Money(total)))
-		if soonest then table.insert(parts, "senast " .. Day(soonest)) end
-	end
-	if late > 0 then table.insert(parts, format("|cffff4040%d försenat|r", late)) end
-	if offers > 0 then table.insert(parts, format("|cffffd100%d erbjudande att svara på|r", offers)) end
-	add("|cffffd100Swedbank:|r " .. table.concat(parts, " · "))
 end
 
 local function DailyGuild(add, levels, prev)
@@ -2130,7 +1990,6 @@ local function DailyText(prev)
 		WEEKDAYS[t.wday], t.day, MONTHS[t.month])
 	local start = #lines
 	DailyTax(add)
-	DailyLoans(add)
 	if #lines > start then add(" ") end
 	local levels = RosterLevels()
 	DailyGuild(add, levels, prev)

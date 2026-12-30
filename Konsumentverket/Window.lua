@@ -155,12 +155,6 @@ local function Build()
 	Text(frame, "GameFontHighlightSmall", "LEFT", only, "RIGHT", 4, 0):SetText("Bara recept som ger färdighet")
 	frame.only = only
 
-	local search = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	search:SetSize(140, 22)
-	search:SetText("Sök utrustning")
-	search:SetPoint("TOPRIGHT", -24, -404 + dy)
-	search:SetScript("OnClick", function() ns.ToggleSearch() end)
-
 	frame:EnableMouseWheel(true)
 	frame:SetScript("OnMouseWheel", function(_, delta)
 		offset = math.max(0, math.min(offset - delta, #list - ROWS))
@@ -404,7 +398,7 @@ local function Ask(rec)
 	end
 end
 
--- The right-click menu on a recipe (here and in the gear search).
+-- The right-click menu on a recipe.
 function ns.ShopMenu(owner, rec)
 	if not (MenuUtil and MenuUtil.CreateContextMenu) then
 		Ask(rec)
