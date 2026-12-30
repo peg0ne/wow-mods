@@ -8,14 +8,18 @@
 -- addons and turns their automatic settings on and off. It also sets how far
 -- out the camera zooms (/gpanel kamera).
 --
--- The panel shows as a compact bar and opens to the full panel while the
--- mouse is over it (/gpanel kompakt turns that off). Your own tax is read
+-- The panel shows as a compact bar: left-click opens the Addons window,
+-- right-click the full panel (/gpanel kompakt keeps it always full). It also
+-- opens by itself at the guild bank while you owe. Your own tax is read
 -- twice a second; the guild figures are worked out again only when the
 -- roster changes, after a payment, or every 30 seconds.
 --
 -- 2.0 removed the panel because Skatteverket 0.22 shows the same figures in
 -- /skatt; 2.2 brought it back, since the compact bar that drops open is
 -- quicker to glance at than a full window.
+--
+-- 2.22 opens it with a click; before, it dropped open under the mouse and
+-- covered what was below it.
 --
 -- 2.5 celebrates a tax payment on screen and in sound (/gpanel firande).
 --
@@ -56,7 +60,7 @@ local WARN_BEFORE = 3600
 local W, PAD = 300, 14
 local COMPACT_H = 52
 local MOTD_Y = -370
-local TICK, GUILD_EVERY, COLLAPSE_DELAY = 0.5, 30, 0.6
+local TICK, GUILD_EVERY = 0.5, 30
 local floor, format = math.floor, string.format
 
 local db
@@ -460,10 +464,28 @@ local function Build()
 	frame:SetMovable(true)
 	frame:EnableMouse(true)
 	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", function(self) if not db.locked then self:StartMoving() end end)
+	frame:SetScript("OnDragStart", function(self)
+		self.dragged = true
+		if not db.locked then self:StartMoving() end
+	end)
 	frame:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() SavePosition() end)
+	-- A click, unless the mouse was dragged: left for the Addons window (on
+	-- the bar only), right to open the full panel and fold it again.
+	frame:SetScript("OnMouseDown", function(self) self.dragged = false end)
+	frame:SetScript("OnMouseUp", function(self, button)
+		if self.dragged or db.compact == false or not self:IsMouseOver() then return end
+		if button == "RightButton" then
+			expanded = not expanded
+			Refresh()
+		elseif button == "LeftButton" and not expanded then
+			ToggleHub()
+		end
+	end)
+	-- A brighter edge under the mouse shows that it can be clicked.
+	frame:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(1, 0.82, 0, 1) end)
+	frame:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(0.6, 0.5, 0.2, 1) end)
 	-- Not in UISpecialFrames: Escape must not close it. It closes only with
-	-- its X, /gpanel or the minimap button (when on).
+	-- /gpanel, the minimap button (when on) or, when always full, its X.
 
 	-- The compact bar.
 	local compact = CreateFrame("Frame", nil, frame)
@@ -489,7 +511,12 @@ local function Build()
 	Text(body, "GameFontNormalLarge", "TOPLEFT", PAD, -12):SetText(GUILD)
 	local close = CreateFrame("Button", nil, body, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-	close:SetScript("OnClick", function() ClosePanel() end)
+	-- Folds back to the bar; closes the panel when it is always full.
+	close:SetScript("OnClick", function()
+		if db.compact == false then ClosePanel() return end
+		expanded = false
+		Refresh()
+	end)
 	local addons = Button(body, "Addons", 64, function() ToggleHub() end)
 	addons:SetHeight(20)
 	addons:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -8)
@@ -580,22 +607,15 @@ local function Build()
 	body.loanNote:SetPoint("LEFT", swed, "RIGHT", 10, 0)
 
 	frame:SetScript("OnUpdate", function(self, elapsed)
-		-- Open while the mouse is over it, or while you owe at the guild bank.
+		-- Opens when you owe at the guild bank, for the pay button, and folds
+		-- when you have paid or left. Only on the change, so a click still wins.
 		if db.compact ~= false then
 			local s = SkatteverketCharDB
-			local hold = self:IsMouseOver(6, -6, -6, 6) or (bankOpen and s and (s.owed or 0) >= 1 and InGuild())
-			if hold then
-				self.leftAt = nil
-				if not expanded then
-					expanded = true
-					Refresh()
-				end
-			elseif expanded then
-				self.leftAt = self.leftAt or GetTime()
-				if GetTime() - self.leftAt > COLLAPSE_DELAY then
-					expanded = false
-					Refresh()
-				end
+			local due = bankOpen and s and (s.owed or 0) >= 1 and InGuild() or false
+			if due ~= self.due then
+				self.due = due
+				expanded = due
+				Refresh()
 			end
 		end
 		self.elapsed = (self.elapsed or 0) + elapsed
@@ -604,6 +624,7 @@ local function Build()
 			Refresh()
 		end
 	end)
+	frame.due = false
 	frame:Hide()
 end
 
@@ -776,6 +797,7 @@ local function OpenPanel()
 	if not frame then Build() end
 	db.shown = true
 	expanded = db.compact == false
+	frame.due = false
 	frame:Show()
 	-- Older versions kept another corner; switch to the top-left one.
 	if db.pos and db.pos[1] ~= "TOPLEFT" then SavePosition() end
@@ -1096,7 +1118,8 @@ local SETTINGS = {
 		{ key = "celebrate", label = "Fira när du betalar skatt", default = true },
 		{ key = "celebrateQuiet", label = "Med ljud", invert = true },
 		{ key = "daily", label = "Dagens sammanfattning vid första inloggningen", default = true },
-		{ key = "compact", label = "Kompakt rad tills musen är över", default = true, slash = { "GILDEPANEL", "kompakt" } },
+		{ key = "compact", label = "Kompakt rad", default = true, slash = { "GILDEPANEL", "kompakt" },
+			tip = "Vänsterklicka på raden för det här fönstret, högerklicka för hela panelen. Av: panelen är alltid helt öppen." },
 		{ key = "locked", label = "Lås panelens plats" },
 		-- Through the command: turning it on saves the tracking you have now.
 		{ key = "keepTracking", label = "Behåll örter/malm-spårning vid inloggning", default = true, slash = { "GILDEPANEL", "spårning" } },
@@ -2283,7 +2306,7 @@ SlashCmdList.GILDEPANEL = function(msg)
 	elseif cmd == "kompakt" or cmd == "compact" then
 		db.compact = db.compact == false
 		expanded = db.compact == false
-		Print(db.compact and "panelen visar en kompakt rad och öppnas när musen är över den." or "panelen är alltid helt öppen.")
+		Print(db.compact and "panelen visar en kompakt rad. Vänsterklick: addons, högerklick: hela panelen." or "panelen är alltid helt öppen.")
 		Refresh()
 	elseif cmd == "lås" or cmd == "lock" then
 		db.locked = not db.locked

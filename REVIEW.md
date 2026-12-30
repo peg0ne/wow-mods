@@ -1,6 +1,7 @@
 # Review
 
 ## Waiting
+- [ ] Gildepanel 2.22 click instead of hover — /reload, hover the bar: only its edge lights up; left-click opens and closes the Addons window, right-click opens and folds the full panel, its X folds it, dragging still moves it without opening anything; at the guild bank while you owe tax it opens by itself (claude)
 - [ ] Försvarets materielverk 0.2 quest markers — restart WoW (new files), /fmv på: quest rewards have a small yellow ! on their icon; point at one (says which quest is next and who has it), click it: a pin on the map and in the world at the right quest giver; click again and it is gone; it also goes away when you take the quest; same in the /fmv window (claude)
 - [ ] Försvarets materielverk 0.1 window — /reload, type /fmv: your spec is picked from your talents, what you wear says "på dig", what is in the bank says so too; tab Tier-set counts your Shadowcraft and Darkmantle pieces right; nothing overlaps (claude)
 - [ ] Försvarets materielverk 0.1 overview — nothing on the screen until /fmv på (or the box in /gpanel addons, tab Spelet); then the places with icons, drag the heading to move it (still there after /reload); inside e.g. Scholomance or Stratholme it lists only what drops there (claude)
