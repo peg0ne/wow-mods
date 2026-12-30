@@ -5,6 +5,8 @@
 ## Next
 
 ## Now
+- [ ] Försvarets materielverk: which guildmates miss something from the same dungeon, to put a group together
+- [ ] Försvarets materielverk: show the auction house price on missing pieces that can be bought
 
 ## Done
 - [x] Boverket: share a talent plan with a guildmate (addon message or a chat link they can import)

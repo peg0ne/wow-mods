@@ -26,6 +26,7 @@ globals = {
 	"FolkhalsomyndighetenDB", "SLASH_FOLKHALSOMYNDIGHETEN1", "SLASH_FOLKHALSOMYNDIGHETEN2",
 	"SpelinspektionenDB", "SLASH_SPELINSPEKTIONEN1", "SLASH_SPELINSPEKTIONEN2",
 	"BoverketDB", "BoverketCharDB", "SLASH_BOVERKET1", "SLASH_BOVERKET2", "SLASH_BOVERKET3",
+	"FMVCharDB", "SLASH_FMV1", "SLASH_FMV2",
 	-- Opening the color picker sets its fields (Bolagsverket).
 	"ColorPickerFrame", "StaticPopupDialogs",
 }
@@ -33,6 +34,8 @@ globals = {
 -- Game API and UI globals the addons read. Some are only fallbacks for older
 -- clients (see "The Forever client" in README.md).
 read_globals = {
+	-- What you wear (FMV).
+	"GetInventoryItemID",
 	-- Transmog (Konsumentverket).
 	"C_TransmogCollection", "ItemUtil", "Model_ApplyUICamera", "IsAltKeyDown",
 	-- The mailbox's Send tab (Polisen).

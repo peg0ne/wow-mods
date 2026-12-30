@@ -945,6 +945,7 @@ local WINDOWS = {
 	{ "PTS", "Chattkanaler", "PTS" },
 	{ "Spelinspektionen", "Darkmoon Faire", "SPELINSPEKTIONEN" },
 	{ "Boverket", "Talangplan", "BOVERKET" },
+	{ "FMV", "Pre-raid BiS", "FMV" },
 }
 
 -- invert: the addon stores "quiet", the box shows the opposite.
@@ -1081,6 +1082,12 @@ local SETTINGS = {
 	{ addon = "Boverket", tab = "game", title = "Boverket", db = "BoverketDB", items = {
 		{ key = "remind", label = "Säg nästa talang när du har poäng att sätta", default = true,
 			tip = "En rad i chatten med nästa talang i din plan (/bov) när du går upp en nivå och vid inloggning." },
+	} },
+	-- The overview through the command: it shows or hides at once.
+	{ addon = "FMV", tab = "game", title = "Försvarets materielverk", db = "FMVCharDB", items = {
+		{ key = "on", label = "Översikt över saknad utrustning", slash = { "FMV", "på", "av" },
+			tip = "Pre-raid BiS och tier-set du saknar och var de finns, på skärmen medan du spelar. Bara för den här karaktären. /fmv visar hela listan." },
+		{ key = "tier", label = "Ta med hela tier-setet", default = true, under = "on", slash = { "FMV", "tier" } },
 	} },
 	{ addon = ADDON, tab = "game", title = "Gildepanel", db = "GildepanelDB", items = {
 		{ cvar = "autoLootDefault", label = "Plocka allt automatiskt (auto loot)",

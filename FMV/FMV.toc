@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Försvarets materielverk
+## Category: offentlig sekt
+## IconTexture: Interface\Icons\INV_Chest_Plate16
+## Notes: What you still need before raiding: the pre-raid best in slot for your spec and your class's dungeon tier sets (tier 0 and 0.5), checked against what you wear and have in your bags and bank. /fmv opens the list. A small overview on the screen (off by default, /fmv på) shows what is left and where it comes from, and in a dungeon only what drops there.
+## Version: 0.2
+## Dependencies: Statskontoret
+## SavedVariablesPerCharacter: FMVCharDB
+Data.lua
+Quests.lua
+Core.lua
+Marker.lua
+Window.lua
+Overlay.lua
